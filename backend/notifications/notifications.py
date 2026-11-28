@@ -23,9 +23,12 @@ class Notifications:
 
     def _send_notification(self, tokens, home_id, device_uid, name, coords, *, event_type, title, body):
         for token in tokens:
+            # La prioridad alta agiliza la entrega incluso en reposo.
+            # El título y el cuerpo viajan en data para que Android cree el aviso.
+            # Así la app puede adjuntar el intent de pantalla completa.
             messaging.send(messaging.Message(
                 token=token,
-                notification=messaging.Notification(title=title, body=body),
+                android=messaging.AndroidConfig(priority="high"),
                 data={
                     "home_id": home_id,
                     "type": event_type,
@@ -33,5 +36,7 @@ class Notifications:
                     "name": name,
                     "lat": str(coords["lat"]),
                     "long": str(coords["long"]),
+                    "alert_title": title,
+                    "alert_body": body,
                 },
             ))
