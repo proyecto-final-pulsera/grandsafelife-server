@@ -90,6 +90,8 @@ class DevicesEndpoints:
             )
             if error is not None:
                 return error
+            if operation == "battery":
+                self.repository.update_device(body.device_id, {"batery": body.level})
             data = body.model_dump()
             self.last_wristband_data[operation] = data
             print(f"[WRISTBAND {operation}] {data}", flush=True)

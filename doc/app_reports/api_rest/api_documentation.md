@@ -34,10 +34,7 @@ https://us-central1-grand-safe-band.cloudfunctions.net/api/grandsafelife/api/v1/
 | Devices | GET | `/grandsafelife/api/v1/users/{owner_id}/devices` | Recupera dispositivos por administrador propietario. | Monitores | queryDevicesByOwner |
 | Devices | GET | `/grandsafelife/api/v1/homes/{home_id}/devices` | Recupera dispositivos asociados a un hogar. | Monitores | queryDevicesByHome |
 | Devices | GET | `/grandsafelife/api/v1/devices/{device_id}/location` | Recupera la última ubicación de un dispositivo. | Monitores | getLocationByDevice |
-| Devices Stats | GET | `/grandsafelife/api/v1/devices/{device_id}/stats/daily?date={YYYY-MM-DD}` | Recupera métricas diarias. | Monitores | getDailyMetrics |
-| Devices Stats | GET | `/grandsafelife/api/v1/devices/{device_id}/stats/monthly?month={YYYY-MM}` | Recupera agregados mensuales. | Monitores | getMonthlyAggregates |
-| Devices Stats | GET | `/grandsafelife/api/v1/devices/{device_id}/stats/monthly/previous` | Recupera los agregados del mes anterior. | Monitores | getPreviousMonthAggregates |
-| Devices Stats | GET | `/grandsafelife/api/v1/devices/{device_id}/stats/daily/last-week` | Recupera métricas de los últimos siete días. | Monitores | getLastWeekMetrics |
+| Devices Stats | GET | `/grandsafelife/api/v1/devices/{device_id}/stats` | Recupera el resumen de métricas. | Monitores | getDeviceStats |
 | Alarms | GET | `/grandsafelife/api/v1/devices/{device_id}/alarms` | Recupera las alarmas de un dispositivo. | Monitores | getAlarmsByDeviceId |
 | Alarms | PUT | `/grandsafelife/api/v1/devices/{device_id}/alarms` | Reemplaza la configuración completa de alarmas. | Monitores | setAlarmsByDeviceId |
 | Fall detection | POST | `/grandsafelife/api/v1/fall-detection` | Procesa y devuelve la clasificación. | Anciano | - |
@@ -676,130 +673,57 @@ La respuesta de ubicación usa `lat` y `long` numéricos. El datasource conviert
 
 ## 7 - Endpoints "Devices Stats"
 
-Las métricas son de solo lectura para la aplicación. Su carga, procesamiento y
-agregación corresponden a los dispositivos y al servidor.
+### `GET /grandsafelife/api/v1/devices/<device_id>/stats`
 
-### `GET /grandsafelife/api/v1/devices/{device_id}/stats/daily?date={YYYY-MM-DD}`
+Requiere `Authorization: Bearer <ID token>`. El usuario debe pertenecer al hogar
+asignado al dispositivo; puede ser su administrador o un monitor del hogar.
+Token inválido: HTTP 401, `API_OP_UNAUTHORIZED`. Dispositivo inexistente, sin hogar
+o usuario ajeno al hogar: HTTP 403, `API_OP_FORBIDDEN`.
 
-- Descripción: recupera las métricas de un dispositivo para la fecha solicitada.
-- Body: no aplica. `date` es un query parameter con formato `YYYY-MM-DD`.
+El repositorio lee una vez el documento de estadísticas:
+`devices/<device_id>/stats/summary`. Las verificaciones de acceso también leen el
+dispositivo y su hogar. No consulta los documentos diarios ni los agregados antiguos.
 
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "id": "2026-09-01",
-    "steps": 4350,
-    "falls": 0,
-    "stumbles": 2,
-    "time_lying_down": 8.5,
-    "night_rises": 1,
-    "panic_button": 0,
-    "updated_at": "2026-09-01T23:59:59Z"
-  }
-}
-```
-
-`id` coincide con la fecha solicitada y `updated_at` es una fecha ISO 8601.
-Si no existen datos para la fecha solicitada, `resp` es `{}`.
-
-### `GET /grandsafelife/api/v1/devices/{device_id}/stats/monthly?month={YYYY-MM}`
-
-- Descripción: recupera los agregados calculados para el mes solicitado.
-- Body: no aplica. `month` es un query parameter con formato `YYYY-MM`.
-
-Response:
+Los contadores y cada valor de `weekly_steps` son enteros no negativos. Las claves
+de los días se guardan en inglés; el monitor los muestra de lunes a domingo.
 
 ```json
 {
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "id": "2026-09",
-    "avg_steps": 4120.5,
-    "total_falls": 1,
-    "total_stumbles": 18,
-    "avg_time_lying_down": 7.9,
-    "total_night_rises": 14,
-    "total_panic_button": 0,
-    "sedentarism_level": 45,
-    "risk_level": 12,
-    "active_days": 13
-  }
+  "today_steps": 123,
+  "weekly_steps": {
+    "monday": 100,
+    "tuesday": 200,
+    "wednesday": 150,
+    "thursday": 300,
+    "friday": 123,
+    "saturday": 0,
+    "sunday": 0
+  },
+  "falls_current_month": 1,
+  "falls_previous_month": 2,
+  "sedentarism_level": "Moderate",
+  "panic_current_month": 3,
+  "panic_previous_month": 4,
+  "updated_at": "2026-11-13T00:56:36Z"
 }
 ```
 
-Si no existen datos para el mes solicitado, `resp` es `{}`.
+`today_steps` corresponde a hoy; `weekly_steps` a la semana calendario actual.
+Los días futuros permanecen en cero. Los campos `current_month` corresponden al
+mes calendario actual hasta hoy; `previous_month` al mes calendario anterior completo.
 
-### `GET /grandsafelife/api/v1/devices/{device_id}/stats/monthly/previous`
+Valores de `sedentarism_level`: `Very active`, `Active`, `Moderate`, `Sedentary`,
+`Very sedentary`. No se deriva de porcentajes fijos en la app.
 
-- Descripción: recupera los agregados del mes calendario anterior, calculado por el servidor.
-- Body: no aplica.
+#### Respuesta
 
-Response:
+`{"op_status": 0, "brief": "Operation completed successfully", "resp": {...}}`
+`resp` contiene el documento más su `id` (`summary`).
 
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "id": "2026-08",
-    "avg_steps": 4120.5,
-    "total_falls": 1,
-    "total_stumbles": 18,
-    "avg_time_lying_down": 7.9,
-    "total_night_rises": 14,
-    "total_panic_button": 0,
-    "sedentarism_level": 45,
-    "risk_level": 12,
-    "active_days": 13
-  }
-}
-```
-
-Si no existen agregados para el mes anterior, `resp` es `{}`.
-
-### `GET /grandsafelife/api/v1/devices/{device_id}/stats/daily/last-week`
-
-- Descripción: recupera los días con datos dentro de los últimos siete días, incluido el actual.
-- Body: no aplica.
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": [
-    {
-      "id": "2026-08-31",
-      "steps": 4010,
-      "falls": 0,
-      "stumbles": 1,
-      "time_lying_down": 7.8,
-      "night_rises": 1,
-      "panic_button": 0,
-      "updated_at": "2026-08-31T23:59:59Z"
-    },
-    {
-      "id": "2026-09-01",
-      "steps": 4350,
-      "falls": 0,
-      "stumbles": 2,
-      "time_lying_down": 8.5,
-      "night_rises": 1,
-      "panic_button": 0,
-      "updated_at": "2026-09-01T23:59:59Z"
-    }
-  ]
-}
-```
-
-El array está ordenado del día más antiguo al más reciente y omite los días sin
-datos. Si el período completo está vacío, `resp` es `[]`.
+`updated_at` indica la última actualización del resumen. Se almacena como Timestamp
+y se devuelve como ISO 8601 UTC. Permite identificar el período de los datos;
+para distinguir meses se comparan año y mes usando la misma zona horaria.
+Un documento inexistente devuelve `resp: {}`.
 
 ## 8 - Endpoints "Alarms"
 
