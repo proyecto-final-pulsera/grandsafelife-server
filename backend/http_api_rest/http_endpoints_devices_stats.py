@@ -1,5 +1,7 @@
 """Reglas de validación y endpoints HTTP de métricas de dispositivos."""
 
+from datetime import datetime, timedelta, timezone
+
 from flask import Blueprint
 from firebase_admin import auth
 from pydantic import Field
@@ -16,6 +18,57 @@ from .http_endpoints_devices import WristbandInput, authorize_wristband
 
 class WristbandStepsInput(WristbandInput):
     steps: int = Field(strict=True, ge=0)
+
+#==========================
+#Procesamiento retorno de métricas
+#==========================
+
+def process_sedentary_lifestyle(weekly_steps):
+    """Clasifica el promedio de los siete valores de la cola circular."""
+    thresholds = (
+        (2000, "Very sedentary"),
+        (3000, "Sedentary"),
+        (6000, "Moderate"),
+        (7000, "Active"),
+        (8000, "Very active"),
+    )
+    average = sum(weekly_steps.values()) / len(weekly_steps)
+    for threshold, level in thresholds:
+        if average <= threshold:
+            return level
+    return thresholds[-1][1]
+
+
+def process_metrics(stats, *, now=None):
+    """Convierte el resumen almacenado al formato de la app."""
+    now = now or datetime.now(timezone.utc)
+    today = now.astimezone(timezone.utc).date()
+    week_start = today - timedelta(days=today.weekday())
+    updated_steps, updated_falls, updated_panic = (
+        datetime.fromisoformat(stats[field]).astimezone(timezone.utc)
+        for field in ("update_steps", "updated_falls", "updated_panic")
+    )
+    steps_date = updated_steps.date()
+    weekdays = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    stored_steps = stats["weekly_steps"]
+
+    # Cada posición representa la última ocurrencia del día al actualizar la cola.
+    weekly_steps = {}
+    for index, day in enumerate(weekdays):
+        stored_date = steps_date - timedelta(days=(steps_date.weekday() - index) % 7)
+        if week_start <= stored_date <= today:
+            weekly_steps[day] = stored_steps[day]
+
+    return {
+        "today_steps": stats["today_steps"] if steps_date == today else 0,
+        "weekly_steps": weekly_steps,
+        "falls_current_month": stats["falls_current_month"],
+        "falls_previous_month": stats["falls_previous_month"],
+        "sedentarism_level": process_sedentary_lifestyle(stored_steps),
+        "panic_current_month": stats["panic_current_month"],
+        "panic_previous_month": stats["panic_previous_month"],
+        "updated_at": max(updated_steps, updated_falls, updated_panic).isoformat().replace("+00:00", "Z"),
+    }
 
 
 #==========================
@@ -52,27 +105,8 @@ class DevicesStatsEndpoints:
             if current_uid not in ((home or {}).get("members") or {}):
                 return build_api_response(API_OP_FORBIDDEN), 403
 
-            #TODO Mock provisorio
-            stats = {
-                "today_steps": 1800,
-                "weekly_steps": {
-                    "monday": 4200,
-                    "tuesday": 3850,
-                    "wednesday": 5100,
-                    "thursday": 4600,
-                    "friday": 3250,
-                    "saturday": 1800,
-                    "sunday": 0,
-                },
-                "falls_current_month": 1,
-                "falls_previous_month": 2,
-                "sedentarism_level": "Moderate",
-                "panic_current_month": 0,
-                "panic_previous_month": 1,
-                "updated_at": "2026-11-28T15:00:00Z",
-            }
-            return build_api_response(API_OP_OK, stats)
-            #            return build_api_response(API_OP_OK, self.repository.get_stats_summary(device_id))
+            stats = self.repository.get_stats_summary(device_id)
+            return build_api_response(API_OP_OK, process_metrics(stats))
 
         @self.blueprint.post("/wristband-add-daily-steps")
         def wristband_add_daily_steps():
