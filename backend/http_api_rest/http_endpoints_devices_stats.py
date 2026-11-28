@@ -52,7 +52,27 @@ class DevicesStatsEndpoints:
             if current_uid not in ((home or {}).get("members") or {}):
                 return build_api_response(API_OP_FORBIDDEN), 403
 
-            return build_api_response(API_OP_OK, self.repository.get_stats_summary(device_id))
+            #TODO Mock provisorio
+            stats = {
+                "today_steps": 1800,
+                "weekly_steps": {
+                    "monday": 4200,
+                    "tuesday": 3850,
+                    "wednesday": 5100,
+                    "thursday": 4600,
+                    "friday": 3250,
+                    "saturday": 1800,
+                    "sunday": 0,
+                },
+                "falls_current_month": 1,
+                "falls_previous_month": 2,
+                "sedentarism_level": "Moderate",
+                "panic_current_month": 0,
+                "panic_previous_month": 1,
+                "updated_at": "2026-11-28T15:00:00Z",
+            }
+            return build_api_response(API_OP_OK, stats)
+            #            return build_api_response(API_OP_OK, self.repository.get_stats_summary(device_id))
 
         @self.blueprint.post("/wristband-add-daily-steps")
         def wristband_add_daily_steps():
