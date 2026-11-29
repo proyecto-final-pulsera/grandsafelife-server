@@ -55,6 +55,11 @@ class DevicesRepository:
         except Exception as error:
             raise RuntimeError(f'Error updating device: {error}') from error
 
+    def add_fall_register(self, device_id, body, fall_detected):
+        """Guarda una evaluación del detector en un documento con ID automático."""
+        records = self.db.collection("devices").document(device_id).collection("fall_registers")
+        records.document().create({"body": body, "fall_detected": fall_detected})
+
     def delete_device(self, device_id):
         try:
             # Elimina solo el documento, sin borrar sus subcolecciones.

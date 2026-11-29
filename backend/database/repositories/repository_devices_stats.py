@@ -1,5 +1,5 @@
 """Consultas de métricas de dispositivos mediante Cloud Firestore."""
-from datetime import datetime, timezone
+from google.cloud import firestore
 from ..database import get_firestore_client
 
 
@@ -14,43 +14,24 @@ class DevicesStatsRepository:
         return self._db
 
     def get_stats_summary(self, device_id):
-        """Lee el resumen del monitor desde devices/<id>/stats/summary."""
+        """Lee el documento de resumen tal como se guarda en Firestore."""
         try:
-            document = (self.db.collection('devices').document(device_id)
-                        .collection('stats').document('summary').get())
-            return self._metrics_data(document)
+            document = (self.db.collection('devices').document(device_id).collection('stats').document('summary').get())
+            return document.to_dict() if document.exists else {}
         except Exception as error:
             raise RuntimeError(f'Error fetching device stats summary: {error}') from error
 
-    def update_stats_summary(self, device_id, stats_data, *, metric):
-        """Guarda datos y la fecha UTC de recepción de la métrica indicada."""
-        timestamp_fields = {
-            'falls': 'last_fall_at',
-            'steps': 'last_steps_at',
-            'panic': 'last_panic_at',
-        }
-        if metric not in timestamp_fields:
-            raise ValueError('La métrica debe ser falls, steps o panic')
-        try:
-            data = dict(stats_data)
-            # El sedentarismo se calculará a partir de las métricas.
-            data.pop('sedentarism_level', None)
-            now = datetime.now(timezone.utc)
-            data['updated_at'] = now
-            data[timestamp_fields[metric]] = now
-            (self.db.collection('devices').document(device_id)
-             .collection('stats').document('summary').set(data, merge=True))
-        except Exception as error:
-            raise RuntimeError(f'Error updating device stats summary: {error}') from error
+    def update_stats_summary(self, device_id, build_updates):
+        """Lee el resumen y guarda los campos modificados y su historial atómicamente."""
+        stats = self.db.collection("devices").document(device_id).collection("stats")
 
-    @staticmethod
-    def _metrics_data(document):
-        if not document.exists:
-            return {}
-        data = document.to_dict()
-        data['id'] = document.id
-        # Conserva las fechas guardadas; una consulta no las actualiza.
-        for field in ('updated_at', 'last_fall_at', 'last_steps_at', 'last_panic_at'):
-            if isinstance(data.get(field), datetime):
-                data[field] = data[field].astimezone(timezone.utc).isoformat().replace('+00:00', 'Z')
-        return data
+        @firestore.transactional
+        def update(transaction):
+            summary = stats.document("summary")
+            current = summary.get(transaction=transaction).to_dict() or {}
+            fields, history = build_updates(current)
+            transaction.set(summary, fields, merge=True)
+            for period, values in history.items():
+                transaction.set(stats.document(period), values, merge=True)
+
+        update(self.db.transaction())
