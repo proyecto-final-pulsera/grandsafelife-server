@@ -20,6 +20,33 @@ class WristbandStepsInput(WristbandInput):
     steps: int = Field(strict=True, ge=0)
 
 #==========================
+#Helpers compartidos
+#==========================
+
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def metric_timestamp(stats, field):
+    value = stats.get(field)
+    return datetime.fromisoformat(value).astimezone(timezone.utc) if value else None
+
+
+def format_timestamp(value):
+    return value.isoformat().replace("+00:00", "Z")
+
+
+def monthly_counts(stats, metric, updated, now):
+    current = stats.get(f"{metric}_current_month", 0)
+    previous = stats.get(f"{metric}_previous_month", 0)
+    if updated is None:
+        return 0, 0
+    elapsed = (now.year - updated.year) * 12 + now.month - updated.month
+    if elapsed <= 0:
+        return current, previous
+    return 0, current if elapsed == 1 else 0
+
+
+#==========================
 #Procesamiento retorno de métricas
 #==========================
 
@@ -44,31 +71,53 @@ def process_metrics(stats, *, now=None):
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(timezone.utc).date()
     week_start = today - timedelta(days=today.weekday())
-    updated_steps, updated_falls, updated_panic = (
-        datetime.fromisoformat(stats[field]).astimezone(timezone.utc)
-        for field in ("update_steps", "updated_falls", "updated_panic")
-    )
-    steps_date = updated_steps.date()
-    weekdays = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-    stored_steps = stats["weekly_steps"]
+    updated_steps = metric_timestamp(stats, "update_steps")
+    updated_falls = metric_timestamp(stats, "updated_falls")
+    updated_panic = metric_timestamp(stats, "updated_panic")
+    dates = [updated for updated in (updated_steps, updated_falls, updated_panic) if updated]
+    steps_date = updated_steps.date() if updated_steps else None
+    stored_steps = stats.get("weekly_steps", {})
+    falls_current, falls_previous = monthly_counts(stats, "falls", updated_falls, now)
+    panic_current, panic_previous = monthly_counts(stats, "panic", updated_panic, now)
 
     # Cada posición representa la última ocurrencia del día al actualizar la cola.
     weekly_steps = {}
-    for index, day in enumerate(weekdays):
-        stored_date = steps_date - timedelta(days=(steps_date.weekday() - index) % 7)
-        if week_start <= stored_date <= today:
-            weekly_steps[day] = stored_steps[day]
+    if steps_date:
+        for index, day in enumerate(WEEKDAYS):
+            stored_date = steps_date - timedelta(days=(steps_date.weekday() - index) % 7)
+            if week_start <= stored_date <= today and day in stored_steps:
+                weekly_steps[day] = stored_steps[day]
 
     return {
-        "today_steps": stats["today_steps"] if steps_date == today else 0,
+        "today_steps": stats.get("today_steps", 0) if steps_date == today else 0,
         "weekly_steps": weekly_steps,
-        "falls_current_month": stats["falls_current_month"],
-        "falls_previous_month": stats["falls_previous_month"],
-        "sedentarism_level": process_sedentary_lifestyle(stored_steps),
-        "panic_current_month": stats["panic_current_month"],
-        "panic_previous_month": stats["panic_previous_month"],
-        "updated_at": max(updated_steps, updated_falls, updated_panic).isoformat().replace("+00:00", "Z"),
+        "falls_current_month": falls_current,
+        "falls_previous_month": falls_previous,
+        "sedentarism_level": process_sedentary_lifestyle(stored_steps) if stored_steps else "No data",
+        "panic_current_month": panic_current,
+        "panic_previous_month": panic_previous,
+        "updated_at": format_timestamp(max(dates)) if dates else None,
     }
+
+
+#==========================
+#Procesamiento carga de métricas
+#==========================
+
+def monthly_event_updates(stats, metric, timestamp_field, now):
+    updated = metric_timestamp(stats, timestamp_field)
+    current, previous = monthly_counts(stats, metric, updated, now)
+    fields = {
+        f"{metric}_current_month": current + 1,
+        timestamp_field: format_timestamp(now),
+    }
+    history = {}
+    previous_field = f"{metric}_previous_month"
+    if stats.get(previous_field) != previous:
+        fields[previous_field] = previous
+    if updated and (updated.year, updated.month) != (now.year, now.month):
+        history[updated.strftime("%Y-%m")] = {metric: stats[f"{metric}_current_month"]}
+    return fields, history
 
 
 #==========================
@@ -82,13 +131,16 @@ class DevicesStatsEndpoints:
         self.repository = repository
         self.devices = devices_repository
         self.homes = homes_repository
-        self.last_wristband_steps = None
         self.authentication = Authentication()
         self.blueprint = Blueprint("devices_stats", __name__, url_prefix="/grandsafelife/api/v1")
         self._register_routes()
 
     def _register_routes(self):
-        """Registra las consultas HTTP de métricas de dispositivos."""
+        self._register_read_routes()
+        self._register_write_routes()
+
+    # Endpoint de lectura
+    def _register_read_routes(self):
 
         @self.blueprint.get("/devices/<device_id>/stats")
         def get_stats_summary(device_id):
@@ -108,6 +160,37 @@ class DevicesStatsEndpoints:
             stats = self.repository.get_stats_summary(device_id)
             return build_api_response(API_OP_OK, process_metrics(stats))
 
+    # Endpoint de carga y su procesamiento
+    def load_steps_stats(self, device_id, steps):
+        def build_updates(stats):
+            now = datetime.now(timezone.utc)
+            today = now.date()
+            updated = metric_timestamp(stats, "update_steps")
+            history = {}
+            weekly_steps = {}
+            total = steps
+            if updated is None:
+                weekly_steps = dict.fromkeys(WEEKDAYS, 0)
+            elif updated.date() == today:
+                total += stats["today_steps"]
+            else:
+                previous_day = updated.date()
+                history[previous_day.isoformat()] = {"steps": stats["today_steps"]}
+                # Limpia los días saltados al avanzar la cola circular.
+                for days_ago in range(1, min((today - previous_day).days, 7)):
+                    skipped_day = today - timedelta(days=days_ago)
+                    weekly_steps[WEEKDAYS[skipped_day.weekday()]] = 0
+
+            weekly_steps[WEEKDAYS[today.weekday()]] = total
+            return {
+                "today_steps": total,
+                "update_steps": format_timestamp(now),
+                "weekly_steps": weekly_steps,
+            }, history
+
+        self.repository.update_stats_summary(device_id, build_updates)
+
+    def _register_write_routes(self):
         @self.blueprint.post("/wristband-add-daily-steps")
         def wristband_add_daily_steps():
             authorization, body, _ = validate_request(body_model=WristbandStepsInput)
@@ -116,7 +199,5 @@ class DevicesStatsEndpoints:
             )
             if error is not None:
                 return error
-            data = body.model_dump()
-            self.last_wristband_steps = data
-            print(f"[WRISTBAND steps] {data}", flush=True)
+            self.load_steps_stats(body.device_id, body.steps)
             return build_api_response(API_OP_OK)
