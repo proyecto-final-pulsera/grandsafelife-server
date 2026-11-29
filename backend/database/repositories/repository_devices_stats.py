@@ -14,31 +14,12 @@ class DevicesStatsRepository:
         return self._db
 
     def get_stats_summary(self, device_id):
-        """Simula el documento almacenado en devices/<id>/stats/summary."""
-        # TODO Mock provisorio hasta que se cargue el resumen en Firestore.
-        now = datetime.now(timezone.utc)
-        updated_at = now.isoformat(timespec="seconds").replace("+00:00", "Z")
-        weekly_steps = {
-            "monday": 4200,
-            "tuesday": 3850,
-            "wednesday": 5100,
-            "thursday": 4600,
-            "friday": 3250,
-            "saturday": 1800,
-            "sunday": 3000,
-        }
-        weekly_steps[tuple(weekly_steps)[now.weekday()]] = 1800
-        return {
-            "today_steps": 1800,
-            "update_steps": updated_at,
-            "weekly_steps": weekly_steps,
-            "falls_current_month": 1,
-            "updated_falls": updated_at,
-            "falls_previous_month": 2,
-            "panic_current_month": 0,
-            "updated_panic": updated_at,
-            "panic_previous_month": 1,
-        }
+        """Lee el documento de resumen tal como se guarda en Firestore."""
+        try:
+            document = (self.db.collection('devices').document(device_id).collection('stats').document('summary').get())
+            return document.to_dict() if document.exists else {}
+        except Exception as error:
+            raise RuntimeError(f'Error fetching device stats summary: {error}') from error
 
     def update_stats_summary(self, device_id, stats_data, *, metric):
         """Guarda datos y la fecha UTC de recepción de la métrica indicada."""
