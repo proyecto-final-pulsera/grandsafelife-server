@@ -1,7 +1,7 @@
 """Endpoint síncrono de detección de caídas."""
 from datetime import datetime, timezone
 
-from flask import Blueprint
+from flask import Blueprint, request
 from firebase_admin import auth
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
@@ -106,7 +106,8 @@ class FallDetectionEndpoints:
             if result.error_code is not None:
                 return build_api_response(API_OP_PROCESS_FAILED, {"error_code": result.error_code}), 500
 
-            is_fall = result.is_fall_detected
+            is_fall = bool(result.is_fall_detected)
+            self.devices.add_fall_register(body.deviceUID, request.get_data(as_text=True), is_fall)
 
             if is_fall:
                 self.load_fall_stats(body.deviceUID)
