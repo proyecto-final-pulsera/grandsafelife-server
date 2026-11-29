@@ -7,7 +7,8 @@ from firebase_admin import auth
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
 from ..authentication.authentication import Authentication
-from .api_op_codes import API_OP_OK, API_OP_UNAUTHORIZED, API_OP_FORBIDDEN, build_api_response
+from .api_op_codes import API_OP_OK, API_OP_UNAUTHORIZED, API_OP_FORBIDDEN, API_OP_PROCESS_FAILED, build_api_response
+from .http_endpoints_users import NotificationsTokenInput
 from .http_validation import validate_request
 
 
@@ -198,6 +199,41 @@ class DevicesEndpoints:
 
             devices = self.repository.get_devices_by_home(home_id,)
             return build_api_response(API_OP_OK, devices)
+
+        def authorize_notifications_token(authorization, device_id):
+            try:
+                current_uid, _ = self.authentication.get_current_user_uid(authorization)
+            except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
+                return build_api_response(API_OP_UNAUTHORIZED), 401
+
+            device = self.repository.get_device_by_id(device_id)
+            if device is None:
+                return build_api_response(API_OP_PROCESS_FAILED), 404
+            if device.get("owner_id") != current_uid:
+                return build_api_response(API_OP_FORBIDDEN), 403
+            return None
+
+        @self.blueprint.post("/devices/<device_id>/notifications_token")
+        def set_notifications_token(device_id):
+            authorization, body, _ = validate_request(body_model=NotificationsTokenInput)
+            error = authorize_notifications_token(authorization, device_id)
+            if error is not None:
+                return error
+
+            if not self.repository.set_notifications_token(device_id, body.token):
+                return build_api_response(API_OP_PROCESS_FAILED), 404
+            return build_api_response(API_OP_OK)
+
+        @self.blueprint.delete("/devices/<device_id>/notifications_token")
+        def delete_notifications_token(device_id):
+            authorization, _, _ = validate_request()
+            error = authorize_notifications_token(authorization, device_id)
+            if error is not None:
+                return error
+
+            if not self.repository.delete_notifications_token(device_id):
+                return build_api_response(API_OP_PROCESS_FAILED), 404
+            return build_api_response(API_OP_OK)
 
         @self.blueprint.get("/devices/<device_id>/location")
         def get_device_location(device_id):

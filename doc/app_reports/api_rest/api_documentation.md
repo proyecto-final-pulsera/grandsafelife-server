@@ -31,6 +31,8 @@ https://us-central1-grand-safe-band.cloudfunctions.net/api/grandsafelife/api/v1/
 | Devices | POST | `/grandsafelife/api/v1/devices` | Crea o reemplaza un documento de dispositivo. | Monitores | createDevice |
 | Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}` | Actualiza la configuración editable de un dispositivo. | Monitores | updateDevice |
 | Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}` | Elimina el documento del dispositivo. | Monitores | deleteDevice |
+| Devices | POST | `/grandsafelife/api/v1/devices/{device_id}/notifications_token` | Registra o reemplaza el token de notificaciones. | Anciano | set_notifications_token |
+| Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}/notifications_token` | Elimina el token de notificaciones. | Anciano | delete_notifications_token |
 | Devices | GET | `/grandsafelife/api/v1/users/{owner_id}/devices` | Recupera dispositivos por administrador propietario. | Monitores | queryDevicesByOwner |
 | Devices | GET | `/grandsafelife/api/v1/homes/{home_id}/devices` | Recupera dispositivos asociados a un hogar. | Monitores | queryDevicesByHome |
 | Devices | GET | `/grandsafelife/api/v1/devices/{device_id}/location` | Recupera la última ubicación de un dispositivo. | Monitores | getLocationByDevice |
@@ -551,6 +553,12 @@ Response:
 
 El contrato elimina el documento y también acepta que ya no exista. No implica
 borrar subcolecciones ni otros documentos. Flutter retorna `void`.
+
+### `POST` y `DELETE /grandsafelife/api/v1/devices/{device_id}/notifications_token`
+
+- `POST` registra o reemplaza el token con el cuerpo `{"token": "<token>"}`.
+- `DELETE` elimina el campo `notifications_token` y se envía sin cuerpo.
+- Ambos requieren el Bearer token del propietario. Devuelven `200` al completar la operación, `401` si falla la autenticación, `403` si el usuario no es el propietario y `404` si el dispositivo no existe.
 
 ### `GET /grandsafelife/api/v1/users/{owner_id}/devices`
 

@@ -1,10 +1,34 @@
 """Repositorio de dispositivos autenticados mediante Cloud Firestore."""
 from datetime import datetime, timezone
+from google.api_core.exceptions import NotFound
+from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from ..database import get_firestore_client
 
 
 class DevicesRepository:
+    #---------------------------------------
+    # Helpers comunes
+    #---------------------------------------
+    @staticmethod
+    def _device_data(document):
+        if not document.exists:
+            return None
+        data = document.to_dict()
+        data.pop('notifications_token', None)
+        data['id'] = document.id
+        for field in ('created_at', 'updated_at'):
+            if isinstance(data.get(field), datetime):
+                data[field] = int(data[field].timestamp() * 1000)
+        return data
+
+    def _query_devices(self, field, value):
+        documents = self.db.collection('devices').where(
+            filter=FieldFilter(field, '==', value)
+        ).get()
+        # La API REST devuelve un mapa por ID; la app lo convierte en lista.
+        return {document.id: self._device_data(document) for document in documents}
+
     def __init__(self, db=None):
         self._db = db
 
@@ -14,17 +38,10 @@ class DevicesRepository:
             self._db = get_firestore_client()
         return self._db
 
-    @staticmethod
-    def _device_data(document):
-        if not document.exists:
-            return None
-        data = document.to_dict()
-        data['id'] = document.id
-        for field in ('created_at', 'updated_at'):
-            if isinstance(data.get(field), datetime):
-                data[field] = int(data[field].timestamp() * 1000)
-        return data
 
+    #---------------------------------------
+    # Dispositivos
+    #---------------------------------------
     def create_device(self, device_data, device_id=None):
         try:
             data = dict(device_data)
@@ -55,24 +72,12 @@ class DevicesRepository:
         except Exception as error:
             raise RuntimeError(f'Error updating device: {error}') from error
 
-    def add_fall_register(self, device_id, body, fall_detected):
-        """Guarda una evaluación del detector en un documento con ID automático."""
-        records = self.db.collection("devices").document(device_id).collection("fall_registers")
-        records.document().create({"body": body, "fall_detected": fall_detected})
-
     def delete_device(self, device_id):
         try:
             # Elimina solo el documento, sin borrar sus subcolecciones.
             self.db.collection('devices').document(device_id).delete()
         except Exception as error:
             raise RuntimeError(f'Error deleting device: {error}') from error
-
-    def _query_devices(self, field, value):
-        documents = self.db.collection('devices').where(
-            filter=FieldFilter(field, '==', value)
-        ).get()
-        # La API REST devuelve un mapa por ID; la app lo convierte en lista.
-        return {document.id: self._device_data(document) for document in documents}
 
     def get_devices_by_owner(self, owner_id):
         try:
@@ -94,3 +99,38 @@ class DevicesRepository:
             return document.to_dict().get('coords')
         except Exception as error:
             raise RuntimeError(f'Error fetching device location: {error}') from error
+
+
+    #---------------------------------------
+    # Registros de caídas
+    #---------------------------------------
+    def add_fall_register(self, device_id, body, fall_detected):
+        """Guarda una evaluación del detector en un documento con ID automático."""
+        records = self.db.collection("devices").document(device_id).collection("fall_registers")
+        records.document().create({"body": body, "fall_detected": fall_detected})
+
+
+    #---------------------------------------
+    # Token de notificaciones
+    #---------------------------------------
+    def _update_notifications_token(self, device_id, value):
+        try:
+            self.db.collection('devices').document(device_id).update({'notifications_token': value})
+        except NotFound:
+            return False
+        except Exception as error:
+            raise RuntimeError(f'Error updating device notifications token: {error}') from error
+        return True
+
+    def get_notifications_token(self, device_id):
+        try:
+            document = self.db.collection('devices').document(device_id).get()
+            return document.to_dict().get('notifications_token') if document.exists else None
+        except Exception as error:
+            raise RuntimeError(f'Error fetching notifications token: {error}') from error
+
+    def set_notifications_token(self, device_id, token):
+        return self._update_notifications_token(device_id, token)
+
+    def delete_notifications_token(self, device_id):
+        return self._update_notifications_token(device_id, firestore.DELETE_FIELD)
