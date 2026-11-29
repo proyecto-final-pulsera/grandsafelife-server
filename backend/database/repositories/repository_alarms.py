@@ -1,5 +1,7 @@
 """Lectura y reemplazo de alarmas de dispositivos mediante Cloud Firestore."""
 from datetime import datetime, timezone
+from google.cloud import firestore
+
 from ..database import get_firestore_client
 
 
@@ -36,7 +38,14 @@ class AlarmsRepository:
                     value = data[alarm_id].get(field)
                     if isinstance(value, (int, float)) and not isinstance(value, bool):
                         data[alarm_id][field] = datetime.fromtimestamp(value / 1000, timezone.utc)
-            # Reemplazo completo, incluido {}; no se generan fechas ni estados.
-            self.db.collection('alarms').document(device_id).set(data)
+            document = self.db.collection('alarms').document(device_id)
+
+            @firestore.transactional
+            def replace(transaction):
+                previous = document.get(transaction=transaction).to_dict() or {}
+                transaction.set(document, data)
+                return previous
+
+            return replace(self.db.transaction())
         except Exception as error:
             raise RuntimeError(f'Error setting alarms: {error}') from error
