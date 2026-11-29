@@ -680,8 +680,7 @@ asignado al dispositivo; puede ser su administrador o un monitor del hogar.
 Token inválido: HTTP 401, `API_OP_UNAUTHORIZED`. Dispositivo inexistente, sin hogar
 o usuario ajeno al hogar: HTTP 403, `API_OP_FORBIDDEN`.
 
-El repositorio lee una vez el documento de estadísticas:
-`devices/<device_id>/stats/summary`. Las verificaciones de acceso también leen el
+El repositorio lee el campo `stats` del documento `devices/<device_id>`. Las verificaciones de acceso también leen el
 dispositivo y su hogar. No consulta los documentos diarios ni los agregados antiguos.
 
 Los contadores y cada valor de `weekly_steps` son enteros no negativos. Las claves

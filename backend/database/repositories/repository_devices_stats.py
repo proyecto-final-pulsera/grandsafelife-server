@@ -14,24 +14,24 @@ class DevicesStatsRepository:
         return self._db
 
     def get_stats_summary(self, device_id):
-        """Lee el documento de resumen tal como se guarda en Firestore."""
+        """Lee el campo stats del documento del dispositivo."""
         try:
-            document = (self.db.collection('devices').document(device_id).collection('stats').document('summary').get())
-            return document.to_dict() if document.exists else {}
+            device = self.db.collection("devices").document(device_id).get()
+            return (device.to_dict() or {}).get("stats", {})
         except Exception as error:
             raise RuntimeError(f'Error fetching device stats summary: {error}') from error
 
     def update_stats_summary(self, device_id, build_updates):
         """Lee el resumen y guarda los campos modificados y su historial atómicamente."""
-        stats = self.db.collection("devices").document(device_id).collection("stats")
+        device = self.db.collection("devices").document(device_id)
+        history_collection = device.collection("stats")
 
         @firestore.transactional
         def update(transaction):
-            summary = stats.document("summary")
-            current = summary.get(transaction=transaction).to_dict() or {}
-            fields, history = build_updates(current)
-            transaction.set(summary, fields, merge=True)
+            current = device.get(transaction=transaction).to_dict() or {}
+            fields, history = build_updates(current.get("stats", {}))
+            transaction.set(device, {"stats": fields}, merge=True)
             for period, values in history.items():
-                transaction.set(stats.document(period), values, merge=True)
+                transaction.set(history_collection.document(period), values, merge=True)
 
         update(self.db.transaction())
