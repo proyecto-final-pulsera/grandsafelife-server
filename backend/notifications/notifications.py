@@ -1,25 +1,16 @@
 """Envío de alertas mediante Firebase Cloud Messaging."""
 from firebase_admin import messaging
 
+NOTIFICATION_DELETE = 0
+NOTIFICATION_UPDATE = 1
+NOTIFICATION_ADD = 2
+
 
 class Notifications:
-    # TODO: Manejar fallos de envío sin propagar una excepción no controlada.
-    # Evaluar reintentos cada 15 minutos, persistiendo los envíos pendientes
-    # durante un máximo de 24 horas. Distinguir errores transitorios de tokens
-    # no registrados (UnregisteredError/NotRegistered) para definir su limpieza.
-    def send_fall_notification(self, tokens, home_id, device_uid, name, coords):
-        self._send_notification(
-            tokens, home_id, device_uid, name, coords,
-            event_type="fall_detected", title="Caída detectada",
-            body=f"Se detectó una caída: {name}.",
-        )
 
-    def send_panic_notification(self, tokens, home_id, device_uid, name, coords):
-        self._send_notification(
-            tokens, home_id, device_uid, name, coords,
-            event_type="panic", title="Botón de pánico",
-            body=f"{name} necesita ayuda.",
-        )
+    #---------------------------------------
+    # Notificaciones hacia monitores
+    #---------------------------------------
 
     def _send_notification(self, tokens, home_id, device_uid, name, coords, *, event_type, title, body):
         for token in tokens:
@@ -40,3 +31,48 @@ class Notifications:
                     "alert_body": body,
                 },
             ))
+
+    # TODO: Manejar fallos de envío sin propagar una excepción no controlada.
+    # Evaluar reintentos cada 15 minutos, persistiendo los envíos pendientes
+    # durante un máximo de 24 horas. Distinguir errores transitorios de tokens
+    # no registrados (UnregisteredError/NotRegistered) para definir su limpieza.
+    def send_fall_notification(self, tokens, home_id, device_uid, name, coords):
+        self._send_notification(
+            tokens, home_id, device_uid, name, coords,
+            event_type="fall_detected", title="Caída detectada",
+            body=f"Se detectó una caída: {name}.",
+        )
+
+    def send_panic_notification(self, tokens, home_id, device_uid, name, coords):
+        self._send_notification(
+            tokens, home_id, device_uid, name, coords,
+            event_type="panic", title="Botón de pánico",
+            body=f"{name} necesita ayuda.",
+        )
+
+    #---------------------------------------
+    # Notificaciones hacia wristband
+    #---------------------------------------
+
+    def send_alarm_notification(self, token: str, action: int, name: str) -> str:
+        bodies = {
+            NOTIFICATION_DELETE: "Se eliminó la alarma",
+            NOTIFICATION_ADD: "Se agregó el recordatorio",
+            NOTIFICATION_UPDATE: "Se modificó el recordatorio",
+        }
+        if action not in bodies:
+            raise ValueError(f"Unknown alarm notification action: {action}")
+
+        return messaging.send(messaging.Message(
+            token=token,
+            notification=messaging.Notification(
+                title="Recordatorios",
+                body=f"{bodies[action]} {name}",
+            ),
+            android=messaging.AndroidConfig(priority="normal"),
+            data={
+                "type": "alarm_changed",
+                "action": str(action),
+                "name": name,
+            },
+        ))
