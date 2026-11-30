@@ -1,5 +1,7 @@
 """Repositorio de hogares autenticados mediante Cloud Firestore."""
 from datetime import datetime, timezone
+from google.cloud import firestore
+from google.cloud.firestore_v1.field_path import FieldPath
 from ..database import get_firestore_client
 
 
@@ -54,7 +56,20 @@ class HomesRepository:
 
     def delete_home(self, home_id):
         try:
-            # Firestore elimina solo el documento; no sus subcolecciones.
-            self.db.collection('homes').document(home_id).delete()
+            home_ref = self.db.collection('homes').document(home_id)
+            home = home_ref.get()
+            members = (home.to_dict() or {}).get('members') or {}
+            batch = self.db.batch()
+            home_field = FieldPath('homes', home_id).to_api_repr()
+
+            # Quitar solo este hogar, sin reemplazar los demás del usuario.
+            for user_id in members:
+                user_ref = self.db.collection('users').document(user_id)
+                if user_ref.get().exists:
+                    batch.update(user_ref, {home_field: firestore.DELETE_FIELD})
+
+            # members es un campo del documento y se elimina junto con él.
+            batch.delete(home_ref)
+            batch.commit()
         except Exception as error:
             raise RuntimeError(f'Error deleting home: {error}') from error

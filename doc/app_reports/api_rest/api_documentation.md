@@ -209,7 +209,7 @@ Flutter retorna el string `resp.user_id`.
 - Descripción: actualiza parcialmente el perfil y los hogares del usuario identificado por `user_id`.
 - Parámetro: `user_id` es el UID del usuario cuyo perfil se modifica. Puede ser el usuario de la sesión o un tercero, por ejemplo el invitado al agregarlo a un hogar o el miembro al desvincularlo.
 - El token Bearer identifica a quien realiza la solicitud; `user_id` identifica a quien recibe el cambio. Ambos pueden ser distintos.
-- Cada request modifica un solo usuario. `homes` contiene los hogares de ese usuario, no una lista de usuarios invitados. Cuando Flutter elimina un hogar, envía una actualización por cada miembro afectado.
+- Cada request modifica un solo usuario. `homes` contiene los hogares de ese usuario, no una lista de usuarios invitados. La eliminación global de un hogar también limpia estas referencias desde el repositorio de hogares.
 
 Body de ejemplo:
 
@@ -407,7 +407,7 @@ convertirlo al persistir; si se omite, se conserva. El servidor aplica
 
 ### `DELETE /grandsafelife/api/v1/homes/{home_id}`
 
-- Descripción: elimina el hogar indicado. Flutter desvincula antes a sus miembros y libera sus dispositivos mediante llamadas separadas.
+- Descripción: elimina el hogar indicado y su referencia en `users/{user_id}/homes` para todos sus miembros. Flutter libera sus dispositivos mediante llamadas separadas.
 - Body: no aplica.
 
 Response:
@@ -419,7 +419,11 @@ Response:
 }
 ```
 
-Elimina únicamente el documento del hogar. Si no existe, también es exitoso.
+El repositorio elimina `homes[home_id]` del mapa de hogares de cada usuario listado
+en `members`, conservando sus otros hogares. Omite usuarios que ya no existen.
+La limpieza de referencias y la eliminación del documento del hogar (incluido su
+campo `members`) se confirman en un mismo lote de Firestore. Si el hogar no existe,
+también es exitoso. No elimina subcolecciones.
 
 ## 6 - Endpoints "Devices"
 

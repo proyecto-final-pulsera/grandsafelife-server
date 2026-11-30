@@ -107,7 +107,5 @@ class HomesEndpoints:
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
 
-            # TODO: Eliminar home desde db/users/homes/home asociadas y también db/home/users/users.
-
             self.repository.delete_home(home_id)
             return build_api_response(API_OP_OK)
