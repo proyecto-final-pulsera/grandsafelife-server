@@ -49,7 +49,7 @@ class WristbandBleStatusInput(WristbandInput):
 
 
 class WristbandStateInput(WristbandInput):
-    state: Literal["WEARED", "NO_WEARED", "DISCONNECTED"]
+    state: Literal["WORN", "NOT_WORN"]
 
 
 def authorize_wristband(authentication, authorization, device_id, devices, homes):
@@ -104,6 +104,8 @@ class DevicesEndpoints:
                 })
             elif operation == "ble_status":
                 self.repository.update_device(body.device_id, {"ble_connected": body.connected})
+            elif operation == "state":
+                self.repository.update_device(body.device_id, {"is_worn": body.state == "WORN"})
             data = body.model_dump()
             self.last_wristband_data[operation] = data
             print(f"[WRISTBAND {operation}] {data}", flush=True)

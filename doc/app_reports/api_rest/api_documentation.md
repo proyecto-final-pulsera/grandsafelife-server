@@ -425,6 +425,12 @@ Elimina únicamente el documento del hogar. Si no existe, también es exitoso.
 
 ### Conectividad de la app wristband y BLE
 
+`POST /grandsafelife/api/v1/wristband-state` informa únicamente si está puesta:
+`{"device_id": "pulsera-id", "state": "WORN"}` guarda `is_worn: true` en el
+documento del dispositivo; `NOT_WORN` guarda `is_worn: false`. No modifica
+`ble_connected`, `app_keep_alive` ni el cálculo de `is_active`.
+Solo acepta `WORN` y `NOT_WORN`; otros valores retornan HTTP 422.
+
 Ambos POST requieren `Authorization: Bearer <firebase_id_token>` y que el usuario
 sea propietario del dispositivo y administrador de su hogar.
 
