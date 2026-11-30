@@ -6,7 +6,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from ..database import get_firestore_client
 
 
-APP_KEEP_ALIVE_TIMEOUT = timedelta(minutes=5)
+APP_KEEP_ALIVE_TIMEOUT = timedelta(minutes=15)
 
 
 class DevicesRepository:
