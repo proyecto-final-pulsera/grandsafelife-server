@@ -4,6 +4,7 @@ from typing import Literal
 
 from flask import Blueprint
 from firebase_admin import auth
+from google.cloud import firestore
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
 from ..authentication.authentication import Authentication
@@ -41,6 +42,10 @@ class WristbandKeepAliveInput(WristbandInput):
 
 class WristbandBatteryInput(WristbandInput):
     level: int = Field(strict=True, ge=0, le=100)
+
+
+class WristbandBleStatusInput(WristbandInput):
+    connected: bool = Field(strict=True)
 
 
 class WristbandStateInput(WristbandInput):
@@ -93,6 +98,12 @@ class DevicesEndpoints:
                 return error
             if operation == "battery":
                 self.repository.update_device(body.device_id, {"battery": body.level})
+            elif operation == "app_keep_alive":
+                self.repository.update_device(body.device_id, {
+                    "app_keep_alive": firestore.SERVER_TIMESTAMP,
+                })
+            elif operation == "ble_status":
+                self.repository.update_device(body.device_id, {"ble_connected": body.connected})
             data = body.model_dump()
             self.last_wristband_data[operation] = data
             print(f"[WRISTBAND {operation}] {data}", flush=True)
@@ -101,6 +112,14 @@ class DevicesEndpoints:
         @self.blueprint.post("/wristband-keep-alive")
         def wristband_keep_alive():
             return receive_wristband_data(WristbandKeepAliveInput, "keep_alive")
+
+        @self.blueprint.post("/wristband-app-keep-alive")
+        def keep_alive_wristband_app():
+            return receive_wristband_data(WristbandInput, "app_keep_alive")
+
+        @self.blueprint.post("/wristband-ble-status")
+        def set_ble_status():
+            return receive_wristband_data(WristbandBleStatusInput, "ble_status")
 
         @self.blueprint.post("/wristband-battery")
         def wristband_battery():

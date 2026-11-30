@@ -1,9 +1,12 @@
 """Repositorio de dispositivos autenticados mediante Cloud Firestore."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from google.api_core.exceptions import NotFound
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from ..database import get_firestore_client
+
+
+APP_KEEP_ALIVE_TIMEOUT = timedelta(minutes=5)
 
 
 class DevicesRepository:
@@ -17,7 +20,16 @@ class DevicesRepository:
         data = document.to_dict()
         data.pop('notifications_token', None)
         data['id'] = document.id
-        for field in ('created_at', 'updated_at'):
+        # Los hubs conservan su estado; las pulseras requieren app y BLE activos.
+        if data.get('type') == 'pulsera':
+            last_keep_alive = data.get('app_keep_alive')
+            data['is_active'] = (
+                isinstance(last_keep_alive, datetime)
+                and last_keep_alive.tzinfo is not None
+                and timedelta(0) <= datetime.now(timezone.utc) - last_keep_alive < APP_KEEP_ALIVE_TIMEOUT
+                and data.get('ble_connected') is True
+            )
+        for field in ('created_at', 'updated_at', 'app_keep_alive'):
             if isinstance(data.get(field), datetime):
                 data[field] = int(data[field].timestamp() * 1000)
         return data

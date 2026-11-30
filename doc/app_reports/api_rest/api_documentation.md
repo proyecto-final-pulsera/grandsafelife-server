@@ -423,6 +423,34 @@ Elimina únicamente el documento del hogar. Si no existe, también es exitoso.
 
 ## 6 - Endpoints "Devices"
 
+### Conectividad de la app wristband y BLE
+
+Ambos POST requieren `Authorization: Bearer <firebase_id_token>` y que el usuario
+sea propietario del dispositivo y administrador de su hogar.
+
+- `POST /grandsafelife/api/v1/wristband-app-keep-alive`
+  (`keep_alive_wristband_app`): body `{"device_id": "pulsera-id"}`. Guarda
+  `app_keep_alive` en `devices/<device_id>` como **Timestamp de Firestore**,
+  generado por el servidor. No recibe fecha del teléfono ni modifica BLE.
+- `POST /grandsafelife/api/v1/wristband-ble-status` (`set_ble_status`): body
+  `{"device_id": "pulsera-id", "connected": true}`. Guarda el booleano
+  `ble_connected`; acepta únicamente `true` o `false`. No renueva el keep alive.
+
+Ambos responden `{"op_status": 0, "brief": "Operation completed successfully"}`.
+
+En las consultas de dispositivos por ID, hogar o propietario, para `type: "pulsera"`,
+`is_active` se calcula como **keep alive de app con antigüedad menor a 5 minutos
+AND `ble_connected == true`**. Sin cualquiera de estos datos retorna `false`.
+El cálculo se hace en cada consulta, sin actualizar el `is_active` almacenado.
+Los hubs conservan su comportamiento anterior. En JSON `app_keep_alive` se expresa
+en milisegundos Unix, mientras que en Firestore permanece como Timestamp.
+
+En wristband los wrappers son `keepAliveWristbandApp(deviceId)` y
+`setBleStatus(deviceId, connected)`. La programación periódica y la conexión de
+estos métodos con los eventos BLE se integran por separado.
+El endpoint anterior `/wristband-keep-alive`, que recibe un timestamp del teléfono,
+no renueva `app_keep_alive`.
+
 El datasource permite leer, crear o reemplazar, actualizar y eliminar documentos
 de dispositivos. La pantalla de asociación utiliza `updateDevice` sobre un
 dispositivo existente. El registro de un dispositivo y su asociación son operaciones distintas.
