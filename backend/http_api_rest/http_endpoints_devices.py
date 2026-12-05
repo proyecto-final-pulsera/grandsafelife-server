@@ -89,6 +89,10 @@ class DevicesEndpoints:
     def _register_routes(self):
         """Registra las operaciones HTTP disponibles para dispositivos."""
 
+        #==========================
+        # Helpers comunes
+        #==========================
+
         def receive_wristband_data(model, operation):
             authorization, body, _ = validate_request(body_model=model)
             error = authorize_wristband(
@@ -111,6 +115,9 @@ class DevicesEndpoints:
             print(f"[WRISTBAND {operation}] {data}", flush=True)
             return build_api_response(API_OP_OK)
 
+        #==========================
+        # Keep Alive
+        #==========================
         @self.blueprint.post("/wristband-keep-alive")
         def wristband_keep_alive():
             return receive_wristband_data(WristbandKeepAliveInput, "keep_alive")
@@ -119,17 +126,33 @@ class DevicesEndpoints:
         def keep_alive_wristband_app():
             return receive_wristband_data(WristbandInput, "app_keep_alive")
 
+        #==========================
+        # Estado pulsera
+        #==========================
+
         @self.blueprint.post("/wristband-ble-status")
         def set_ble_status():
             return receive_wristband_data(WristbandBleStatusInput, "ble_status")
 
         @self.blueprint.post("/wristband-battery")
         def wristband_battery():
+            # Acá la idea es guardar lo que retorna receive_wristband_data
+            # Analizar si es necesario mandar la notificacion. Recomiendo poner un helper dedicado para esta parte
+            # if battery<20:
+            #           _process_notification()
             return receive_wristband_data(WristbandBatteryInput, "battery")
 
         @self.blueprint.post("/wristband-state")
         def wristband_state():
             return receive_wristband_data(WristbandStateInput, "state")
+
+        #==========================
+        # Info pulsera CRUD
+        #==========================
+
+        #--------------------------
+        #Create 
+        #-------------------------
 
         @self.blueprint.post("/devices")
         def create_device():
@@ -146,20 +169,9 @@ class DevicesEndpoints:
             device_id = self.repository.create_device(body.data,body.device_id,)
             return build_api_response(API_OP_OK, device_id)
 
-        @self.blueprint.get("/devices/<device_id>")
-        def get_device_by_id(device_id):
-            authorization, _, _ = validate_request()
-
-            # Autenticación antes de ejecutar el process.
-            try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
-            except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
-                return build_api_response(API_OP_UNAUTHORIZED), 401
-
-            print(f"[AUTH SERVER] uid={current_uid}", flush=True)
-
-            device = self.repository.get_device_by_id(device_id,)
-            return build_api_response(API_OP_OK, device)
+        #--------------------------
+        #Update
+        #-------------------------
 
         @self.blueprint.patch("/devices/<device_id>")
         def update_device(device_id):
@@ -176,6 +188,11 @@ class DevicesEndpoints:
             self.repository.update_device(device_id, body.model_dump(exclude_unset=True),)
             return build_api_response(API_OP_OK)
 
+
+        #--------------------------
+        #Delete
+        #-------------------------
+
         @self.blueprint.delete("/devices/<device_id>")
         def delete_device(device_id):
             authorization, _, _ = validate_request()
@@ -190,6 +207,25 @@ class DevicesEndpoints:
 
             self.repository.delete_device(device_id)
             return build_api_response(API_OP_OK)
+
+        #--------------------------
+        #Read
+        #-------------------------
+
+        @self.blueprint.get("/devices/<device_id>")
+        def get_device_by_id(device_id):
+            authorization, _, _ = validate_request()
+
+            # Autenticación antes de ejecutar el process.
+            try:
+                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+            except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
+                return build_api_response(API_OP_UNAUTHORIZED), 401
+
+            print(f"[AUTH SERVER] uid={current_uid}", flush=True)
+
+            device = self.repository.get_device_by_id(device_id,)
+            return build_api_response(API_OP_OK, device)
 
         @self.blueprint.get("/users/<owner_id>/devices")
         def get_devices_by_owner(owner_id):
@@ -221,7 +257,11 @@ class DevicesEndpoints:
             devices = self.repository.get_devices_by_home(home_id,)
             return build_api_response(API_OP_OK, devices)
 
-        def authorize_notifications_token(authorization, device_id):
+        #==========================
+        # Token de notificaciones
+        #==========================
+
+        def _authorize_notifications_token(authorization, device_id):
             try:
                 current_uid, _ = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
@@ -237,7 +277,7 @@ class DevicesEndpoints:
         @self.blueprint.post("/devices/<device_id>/notifications_token")
         def set_notifications_token(device_id):
             authorization, body, _ = validate_request(body_model=NotificationsTokenInput)
-            error = authorize_notifications_token(authorization, device_id)
+            error = _authorize_notifications_token(authorization, device_id)
             if error is not None:
                 return error
 
@@ -248,13 +288,17 @@ class DevicesEndpoints:
         @self.blueprint.delete("/devices/<device_id>/notifications_token")
         def delete_notifications_token(device_id):
             authorization, _, _ = validate_request()
-            error = authorize_notifications_token(authorization, device_id)
+            error = _authorize_notifications_token(authorization, device_id)
             if error is not None:
                 return error
 
             if not self.repository.delete_notifications_token(device_id):
                 return build_api_response(API_OP_PROCESS_FAILED), 404
             return build_api_response(API_OP_OK)
+
+        #==========================
+        # Ubicacion
+        #==========================
 
         @self.blueprint.get("/devices/<device_id>/location")
         def get_device_location(device_id):

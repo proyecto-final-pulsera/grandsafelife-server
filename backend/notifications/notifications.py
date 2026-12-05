@@ -50,6 +50,10 @@ class Notifications:
             body=f"{name} necesita ayuda.",
         )
 
+    def send_low_battery_notification(self, tokens, home_id, device_uid, name):
+        pass
+         
+
     #---------------------------------------
     # Notificaciones hacia wristband
     #---------------------------------------
