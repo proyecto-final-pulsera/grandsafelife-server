@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
 from ..authentication.authentication import Authentication
 from .api_op_codes import (
+    API_OP_FORBIDDEN,
     API_OP_OK,
     API_OP_UNAUTHORIZED,
     API_OP_USER_NOT_REGISTERED,
@@ -39,6 +40,14 @@ class NotificationsTokenInput(BaseModel):
     token: str = Field(min_length=1, pattern=r"\S")
 
 
+class SecondaryNotificationsConfigInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    battery: bool = Field(strict=True)
+    worn: bool = Field(strict=True)
+    ble: bool = Field(strict=True)
+
+
 #==========================
 #Endpoints
 #==========================
@@ -51,6 +60,10 @@ class UsersEndpoints:
         self._register_routes()
 
     def _register_routes(self):
+
+        #==================================
+        # Endpoints de CRUD de usuarios
+        #==================================
 
         @self.blueprint.get("/<user_id>")
         def get_user_by_id(user_id):
@@ -121,6 +134,10 @@ class UsersEndpoints:
             self.repository.update_user(user_id, body.model_dump(exclude_unset=True),)
             return build_api_response(API_OP_OK)
 
+        #==================================
+        # Endpoints de notificaciones
+        #==================================
+
         @self.blueprint.post("/<user_id>/notifications_token")
         def set_notifications_token(user_id):
             #Validacion de formato
@@ -152,3 +169,33 @@ class UsersEndpoints:
 
             self.repository.delete_notifications_token(user_id)
             return build_api_response(API_OP_OK)
+
+        @self.blueprint.get("/<user_id>/secondary_notifications_config")
+        def get_secondary_notifications_config(user_id):
+            authorization, _, _ = validate_request()
+
+            try:
+                current_uid, _ = self.authentication.get_current_user_uid(authorization)
+            except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
+                return build_api_response(API_OP_UNAUTHORIZED), 401
+            if current_uid != user_id:
+                return build_api_response(API_OP_FORBIDDEN), 403
+
+            # Configuración de ejemplo hasta implementar la persistencia.
+            return build_api_response(API_OP_OK, {
+                "battery": True, "worn": True, "ble": True,
+            })
+
+        @self.blueprint.post("/<user_id>/secondary_notifications_config")
+        def set_secondary_notifications_config(user_id):
+            authorization, body, _ = validate_request(body_model=SecondaryNotificationsConfigInput)
+
+            try:
+                current_uid, _ = self.authentication.get_current_user_uid(authorization)
+            except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
+                return build_api_response(API_OP_UNAUTHORIZED), 401
+            if current_uid != user_id:
+                return build_api_response(API_OP_FORBIDDEN), 403
+
+            # Devuelve el JSON validado sin guardar ni modificar los envíos.
+            return build_api_response(API_OP_OK, body.model_dump())

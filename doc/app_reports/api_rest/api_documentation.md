@@ -301,6 +301,31 @@ Response (HTTP `200`):
 }
 ```
 
+### `GET` y `POST /grandsafelife/api/v1/users/{user_id}/secondary_notifications_config`
+
+- Header: `Authorization: Bearer <firebase_id_token>`.
+- Solo permite el propio UID autenticado: token inválido devuelve `401` y otro UID devuelve `403`.
+- Implementación provisional: no lee ni escribe en la DB, ni cambia el envío de notificaciones.
+- `GET` no recibe body y devuelve siempre `battery`, `worn` y `ble` en `true`.
+- `POST` exige los tres booleanos JSON, rechaza campos adicionales y devuelve el JSON validado.
+  Un formato inválido devuelve `422`. No persiste los valores: un GET posterior sigue devolviendo el ejemplo.
+
+Body de ejemplo para POST:
+
+```json
+{"battery": true, "worn": false, "ble": true}
+```
+
+Response de POST (HTTP `200`):
+
+```json
+{
+  "op_status": 0,
+  "brief": "Operation completed successfully",
+  "resp": {"battery": true, "worn": false, "ble": true}
+}
+```
+
 ## 5 - Endpoints "Homes"
 
 ### `GET /grandsafelife/api/v1/homes/{home_id}`
