@@ -35,11 +35,6 @@ class WristbandInput(BaseModel):
     device_id: str = Field(min_length=1, pattern=r"\S")
 
 
-class WristbandKeepAliveInput(WristbandInput):
-    # Unix timestamp en milisegundos, generado por la app.
-    timestamp: int = Field(strict=True, gt=0)
-
-
 class WristbandBatteryInput(WristbandInput):
     level: int = Field(strict=True, ge=0, le=100)
 
@@ -140,10 +135,6 @@ class DevicesEndpoints:
         #==========================
         # Keep Alive
         #==========================
-        @self.blueprint.post("/wristband-keep-alive")
-        def wristband_keep_alive():
-            return receive_wristband_data(WristbandKeepAliveInput, "keep_alive")
-
         @self.blueprint.post("/wristband-app-keep-alive")
         def keep_alive_wristband_app():
             return receive_wristband_data(WristbandInput, "app_keep_alive")

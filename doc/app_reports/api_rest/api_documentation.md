@@ -456,9 +456,6 @@ El cálculo se hace en cada consulta, sin actualizar el `is_active` almacenado.
 Los hubs conservan su comportamiento anterior. En JSON `app_keep_alive` se expresa
 en milisegundos Unix, mientras que en Firestore permanece como Timestamp.
 
-El endpoint anterior `/wristband-keep-alive`, que recibe un timestamp del teléfono,
-no renueva `app_keep_alive`.
-
 El datasource permite leer, crear o reemplazar, actualizar y eliminar documentos
 de dispositivos. La pantalla de asociación utiliza `updateDevice` sobre un
 dispositivo existente. El registro de un dispositivo y su asociación son operaciones distintas.
