@@ -314,7 +314,10 @@ Response (HTTP `200`):
   Usa `update_user` para guardar únicamente ese mapa; el repositorio actualiza también `updated_at`.
   Un formato inválido devuelve `422`. Un GET posterior devuelve los valores guardados.
 - Si el usuario no existe, ambos devuelven `404` con `op_status: 7`.
-- Estos endpoints persisten preferencias; el filtrado de destinatarios al enviar avisos se implementa por separado.
+- Al enviar un aviso secundario se consulta este mapa para cada miembro del hogar:
+  batería baja usa `battery`, BLE desconectado usa `ble` y pulsera quitada usa `worn`.
+  Un valor `false` excluye al destinatario de ese tipo de aviso; los campos ausentes
+  se consideran habilitados. Estas preferencias no afectan a pánico ni detección de caídas.
 
 Body de ejemplo para POST:
 

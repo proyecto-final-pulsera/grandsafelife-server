@@ -87,16 +87,31 @@ class DevicesEndpoints:
     # Helpers notificaciones
     #==========================
 
+    def _get_secondary_notification_tokens(self, home_id, config_key):
+        """Retorna tokens únicos de miembros que tienen habilitado este aviso."""
+        home = self.homes.get_home_by_id(home_id) if home_id else None
+        members = (home or {}).get("members") or {}
+        tokens = []
+        for user_id in members:
+            user = self.users.get_user_by_id(user_id)
+            if not user:
+                continue
+            config = user.get("secondary_notifications_config") or {}
+            if config.get(config_key, True) is False:
+                continue
+            token = user.get("notifications_token")
+            if token:
+                tokens.append(token)
+        return list(dict.fromkeys(tokens))
+
     def _process_secondary_notification(self, device_id, operation):
         """Envía el aviso secundario a los miembros del hogar real del dispositivo."""
         if self.notifier_mng is None or self.users is None:
             return
         device = self.repository.get_device_by_id(device_id)
         home_id = device.get("home_id") if device else None
-        home = self.homes.get_home_by_id(home_id) if home_id else None
-        members = (home or {}).get("members") or {}
-        tokens = [self.users.getNotificationsToken(user_id) for user_id in members]
-        tokens = list(dict.fromkeys(token for token in tokens if token))
+        config_key = {"battery": "battery", "ble_status": "ble", "state": "worn"}[operation]
+        tokens = self._get_secondary_notification_tokens(home_id, config_key)
         if tokens:
             send_notification = {
                 "battery": self.notifier_mng.send_low_battery_notification,
