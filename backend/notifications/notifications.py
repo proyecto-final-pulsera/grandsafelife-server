@@ -51,8 +51,21 @@ class Notifications:
         )
 
     def send_low_battery_notification(self, tokens, home_id, device_uid, name):
-        pass
-         
+        for token in tokens:
+            messaging.send(messaging.Message(
+                token=token,
+                notification=messaging.Notification(
+                    title=f"Batería {name} baja",
+                    body=f"La batería de {name} está al 20% o menos. Recargá la pulsera.",
+                ),
+                android=messaging.AndroidConfig(priority="normal"),
+                data={
+                    "type": "low_battery",
+                    "home_id": home_id,
+                    "deviceUID": device_uid,
+                    "name": name,
+                },
+            ))
 
     #---------------------------------------
     # Notificaciones hacia wristband

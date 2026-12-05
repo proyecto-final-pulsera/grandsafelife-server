@@ -42,6 +42,19 @@ El token identifica una instalación, no una sesión. **Enviarlo al servidor o g
 
 Con la app abierta, recibir mediante `FirebaseMessaging.onMessage.listen(...)` y mostrar el aviso desde la app. En segundo plano, Android muestra los mensajes que incluyen `notification`. Esto no abre automáticamente una pantalla de alarma.
 
+## Batería baja desde el servidor
+
+`POST /grandsafelife/api/v1/wristband-battery` guarda el nivel recibido y, si es
+menor o igual a 20, envía un push a los tokens de los miembros del hogar de la
+pulsera, siguiendo los destinatarios de pánico. Se omiten tokens vacíos y duplicados.
+El hogar y el nombre se obtienen del dispositivo guardado en el servidor.
+
+El mensaje incluye `notification` con título `Batería {name} baja`, prioridad
+Android `normal` y estos campos en `data`: `type: low_battery`, `home_id`,
+`deviceUID` y `name`. No requiere coordenadas ni usa el aviso de emergencia.
+Se evalúa cada reporte: varios reportes con nivel de 20 o menos generan varios
+avisos. Sin destinatarios se conserva el nivel y se responde OK.
+
 ## Envío desde Java
 
 Usar Firebase Admin SDK en el servidor. En Firebase Console → Configuración del proyecto → Cuentas de servicio, generar una clave privada. Guardarla como `service-account.json`, fuera de Git y de la app.

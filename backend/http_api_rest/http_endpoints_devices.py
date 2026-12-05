@@ -78,13 +78,34 @@ def authorize_wristband(authentication, authorization, device_id, devices, homes
 class DevicesEndpoints:
     """Agrupa las rutas de dispositivos e inyecta su procesador HTTP."""
 
-    def __init__(self, repository, homes_repository):
+    def __init__(self, repository, homes_repository, users_repository=None, notifier_mng=None):
         self.repository = repository
         self.homes = homes_repository
+        self.users = users_repository
+        self.notifier_mng = notifier_mng
         self.last_wristband_data = {}
         self.authentication = Authentication()
         self.blueprint = Blueprint("devices", __name__, url_prefix="/grandsafelife/api/v1",)
         self._register_routes()
+
+    #==========================
+    # Helpers notificaciones
+    #==========================
+
+    def _process_low_battery_notification(self, device_id, level):
+        """Notifica a los miembros del hogar real cuando la batería llega al 20%."""
+        if level > 20 or self.notifier_mng is None or self.users is None:
+            return
+        device = self.repository.get_device_by_id(device_id)
+        home_id = device.get("home_id") if device else None
+        home = self.homes.get_home_by_id(home_id) if home_id else None
+        members = (home or {}).get("members") or {}
+        tokens = [self.users.getNotificationsToken(user_id) for user_id in members]
+        tokens = list(dict.fromkeys(token for token in tokens if token))
+        if tokens:
+            self.notifier_mng.send_low_battery_notification(
+                tokens, home_id, device_id, device.get("name") or device_id,
+            )
 
     def _register_routes(self):
         """Registra las operaciones HTTP disponibles para dispositivos."""
@@ -102,6 +123,7 @@ class DevicesEndpoints:
                 return error
             if operation == "battery":
                 self.repository.update_device(body.device_id, {"battery": body.level})
+                self._process_low_battery_notification(body.device_id, body.level)
             elif operation == "app_keep_alive":
                 self.repository.update_device(body.device_id, {
                     "app_keep_alive": firestore.SERVER_TIMESTAMP,
@@ -136,10 +158,6 @@ class DevicesEndpoints:
 
         @self.blueprint.post("/wristband-battery")
         def wristband_battery():
-            # Acá la idea es guardar lo que retorna receive_wristband_data
-            # Analizar si es necesario mandar la notificacion. Recomiendo poner un helper dedicado para esta parte
-            # if battery<20:
-            #           _process_notification()
             return receive_wristband_data(WristbandBatteryInput, "battery")
 
         @self.blueprint.post("/wristband-state")
