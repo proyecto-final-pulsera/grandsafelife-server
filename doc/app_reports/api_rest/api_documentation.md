@@ -307,10 +307,14 @@ Response (HTTP `200`):
 
 - Header: `Authorization: Bearer <firebase_id_token>`.
 - Solo permite el propio UID autenticado: token inválido devuelve `401` y otro UID devuelve `403`.
-- Implementación provisional: no lee ni escribe en la DB, ni cambia el envío de notificaciones.
-- `GET` no recibe body y devuelve siempre `battery`, `worn` y `ble` en `true`.
+- Guarda las preferencias como mapa `secondary_notifications_config` en `users/{user_id}`.
+- `GET` no recibe body y lee la configuración guardada mediante `get_user_by_id`.
+  Los campos ausentes se consideran habilitados, sin escribir valores durante la consulta.
 - `POST` exige los tres booleanos JSON, rechaza campos adicionales y devuelve el JSON validado.
-  Un formato inválido devuelve `422`. No persiste los valores: un GET posterior sigue devolviendo el ejemplo.
+  Usa `update_user` para guardar únicamente ese mapa; el repositorio actualiza también `updated_at`.
+  Un formato inválido devuelve `422`. Un GET posterior devuelve los valores guardados.
+- Si el usuario no existe, ambos devuelven `404` con `op_status: 7`.
+- Estos endpoints persisten preferencias; el filtrado de destinatarios al enviar avisos se implementa por separado.
 
 Body de ejemplo para POST:
 

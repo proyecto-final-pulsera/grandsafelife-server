@@ -187,10 +187,14 @@ class UsersEndpoints:
             if current_uid != user_id:
                 return build_api_response(API_OP_FORBIDDEN), 403
 
-            # Configuración de ejemplo hasta implementar la persistencia.
-            return build_api_response(API_OP_OK, {
+            user = self.repository.get_user_by_id(user_id)
+            if user is None:
+                return build_api_response(API_OP_USER_NOT_REGISTERED), 404
+            config = {
                 "battery": True, "worn": True, "ble": True,
-            })
+                **(user.get("secondary_notifications_config") or {}),
+            }
+            return build_api_response(API_OP_OK, config)
 
         @self.blueprint.post("/<user_id>/secondary_notifications_config")
         def set_secondary_notifications_config(user_id):
@@ -203,5 +207,8 @@ class UsersEndpoints:
             if current_uid != user_id:
                 return build_api_response(API_OP_FORBIDDEN), 403
 
-            # Devuelve el JSON validado sin guardar ni modificar los envíos.
-            return build_api_response(API_OP_OK, body.model_dump())
+            if self.repository.get_user_by_id(user_id) is None:
+                return build_api_response(API_OP_USER_NOT_REGISTERED), 404
+            config = body.model_dump()
+            self.repository.update_user(user_id, {"secondary_notifications_config": config})
+            return build_api_response(API_OP_OK, config)
