@@ -160,6 +160,8 @@ se devuelve `{}`. Si no se encuentra el usuario, `resp` es `null`.
 
 - Descripción: crea un documento de usuario o reemplaza por completo el del ID indicado.
 - Function: `createUser(data, id: ...)`.
+- El servidor agrega `secondary_notifications_config` con `battery`, `worn` y
+  `ble` en `true` a los datos enviados al repositorio al crear el usuario.
 
 Body:
 

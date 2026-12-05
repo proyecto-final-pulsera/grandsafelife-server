@@ -113,7 +113,13 @@ class UsersEndpoints:
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
 
             #Procesamiento del request
-            result = self.repository.create_user(body.data, body.user_id)
+            data = {
+                **body.data,
+                "secondary_notifications_config": {
+                    "battery": True, "worn": True, "ble": True,
+                },
+            }
+            result = self.repository.create_user(data, body.user_id)
             return build_api_response(API_OP_OK, result)
 
         @self.blueprint.patch("/<user_id>")
