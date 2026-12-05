@@ -87,9 +87,9 @@ class DevicesEndpoints:
     # Helpers notificaciones
     #==========================
 
-    def _process_low_battery_notification(self, device_id, level):
-        """Notifica a los miembros del hogar real cuando la batería llega al 20%."""
-        if level > 20 or self.notifier_mng is None or self.users is None:
+    def _process_secondary_notification(self, device_id, operation):
+        """Envía el aviso secundario a los miembros del hogar real del dispositivo."""
+        if self.notifier_mng is None or self.users is None:
             return
         device = self.repository.get_device_by_id(device_id)
         home_id = device.get("home_id") if device else None
@@ -98,7 +98,12 @@ class DevicesEndpoints:
         tokens = [self.users.getNotificationsToken(user_id) for user_id in members]
         tokens = list(dict.fromkeys(token for token in tokens if token))
         if tokens:
-            self.notifier_mng.send_low_battery_notification(
+            send_notification = {
+                "battery": self.notifier_mng.send_low_battery_notification,
+                "ble_status": self.notifier_mng.send_ble_disconnected_notification,
+                "state": self.notifier_mng.send_wristband_removed_notification,
+            }[operation]
+            send_notification(
                 tokens, home_id, device_id, device.get("name") or device_id,
             )
 
@@ -118,15 +123,20 @@ class DevicesEndpoints:
                 return error
             if operation == "battery":
                 self.repository.update_device(body.device_id, {"battery": body.level})
-                self._process_low_battery_notification(body.device_id, body.level)
+                if body.level <= 20:
+                    self._process_secondary_notification(body.device_id, operation)
             elif operation == "app_keep_alive":
                 self.repository.update_device(body.device_id, {
                     "app_keep_alive": firestore.SERVER_TIMESTAMP,
                 })
             elif operation == "ble_status":
                 self.repository.update_device(body.device_id, {"ble_connected": body.connected})
+                if not body.connected:
+                    self._process_secondary_notification(body.device_id, operation)
             elif operation == "state":
                 self.repository.update_device(body.device_id, {"is_worn": body.state == "WORN"})
+                if body.state == "NOT_WORN":
+                    self._process_secondary_notification(body.device_id, operation)
             data = body.model_dump()
             self.last_wristband_data[operation] = data
             print(f"[WRISTBAND {operation}] {data}", flush=True)

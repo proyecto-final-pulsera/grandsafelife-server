@@ -50,22 +50,47 @@ class Notifications:
             body=f"{name} necesita ayuda.",
         )
 
-    def send_low_battery_notification(self, tokens, home_id, device_uid, name):
+    #---------------------------------------
+    # Notificaciones secundarias hacia monitores
+    #---------------------------------------
+
+    def _send_secondary_notification(self, tokens, home_id, device_uid, name, *, event_type, title, body):
         for token in tokens:
             messaging.send(messaging.Message(
                 token=token,
                 notification=messaging.Notification(
-                    title=f"Batería {name} baja",
-                    body=f"La batería de {name} está al 20% o menos. Recargá la pulsera.",
+                    title=title,
+                    body=body,
                 ),
                 android=messaging.AndroidConfig(priority="normal"),
                 data={
-                    "type": "low_battery",
+                    "type": event_type,
                     "home_id": home_id,
                     "deviceUID": device_uid,
                     "name": name,
                 },
             ))
+
+    def send_low_battery_notification(self, tokens, home_id, device_uid, name):
+        self._send_secondary_notification(
+            tokens, home_id, device_uid, name,
+            event_type="low_battery", title=f"Batería {name} baja",
+            body=f"La batería de {name} está al 20% o menos. Recargá la pulsera.",
+        )
+
+    def send_ble_disconnected_notification(self, tokens, home_id, device_uid, name):
+        self._send_secondary_notification(
+            tokens, home_id, device_uid, name,
+            event_type="ble_disconnected", title=f"BLE desconectado: {name}",
+            body=f"La pulsera {name} perdió la conexión Bluetooth con el teléfono.",
+        )
+
+    def send_wristband_removed_notification(self, tokens, home_id, device_uid, name):
+        self._send_secondary_notification(
+            tokens, home_id, device_uid, name,
+            event_type="wristband_removed", title=f"Pulsera quitada: {name}",
+            body=f"Se detectó que la pulsera {name} fue quitada.",
+        )
 
     #---------------------------------------
     # Notificaciones hacia wristband

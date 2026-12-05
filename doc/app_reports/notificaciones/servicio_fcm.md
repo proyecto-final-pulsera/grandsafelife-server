@@ -55,6 +55,22 @@ Android `normal` y estos campos en `data`: `type: low_battery`, `home_id`,
 Se evalúa cada reporte: varios reportes con nivel de 20 o menos generan varios
 avisos. Sin destinatarios se conserva el nivel y se responde OK.
 
+## BLE desconectado y pulsera quitada
+
+Los siguientes reportes guardan el estado y envían un push secundario:
+
+| Endpoint | Condición | `data.type` | Título |
+| --- | --- | --- | --- |
+| `/wristband-ble-status` | `connected: false` | `ble_disconnected` | `BLE desconectado: {name}` |
+| `/wristband-state` | `state: "NOT_WORN"` | `wristband_removed` | `Pulsera quitada: {name}` |
+
+Ambos usan los mismos destinatarios y campos `home_id`, `deviceUID` y `name`
+que batería baja, con `notification` y prioridad Android `normal`.
+Los reportes `connected: true` y `state: "WORN"` solo actualizan el estado.
+Cada reporte que cumple la condición genera un aviso, sin limitar repeticiones.
+Sin tokens se guarda el estado y se responde OK. El handler secundario de
+monitores admite ambos tipos sin cambios en la app.
+
 ## Envío desde Java
 
 Usar Firebase Admin SDK en el servidor. En Firebase Console → Configuración del proyecto → Cuentas de servicio, generar una clave privada. Guardarla como `service-account.json`, fuera de Git y de la app.
