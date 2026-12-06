@@ -41,6 +41,12 @@ class HomesEndpoints:
         )
         self._register_routes()
 
+    @staticmethod
+    def _is_home_admin(home, current_uid):
+        members = (home.get("members") or {}) if home else {}
+        member = members.get(current_uid)
+        return isinstance(member, dict) and member.get("role") == "admin"
+
     def _register_routes(self):
         """Registra las operaciones HTTP disponibles para hogares."""
 
@@ -73,9 +79,12 @@ class HomesEndpoints:
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
 
-            home_id = self.repository.create_home(
-                body.data, body.home_id,
-            )
+            if body.home_id is not None:
+                home = self.repository.get_home_by_id(body.home_id)
+                if home is not None and not self._is_home_admin(home, current_uid):
+                    return build_api_response(API_OP_FORBIDDEN), 403
+
+            home_id = self.repository.create_home(body.data, body.home_id)
             return build_api_response(API_OP_OK, home_id)
 
         @self.blueprint.patch("/<home_id>")
@@ -89,6 +98,9 @@ class HomesEndpoints:
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
+
+            if not self._is_home_admin(self.repository.get_home_by_id(home_id), current_uid):
+                return build_api_response(API_OP_FORBIDDEN), 403
 
             self.repository.update_home(
                 home_id, body.model_dump(exclude_unset=True),
@@ -106,6 +118,9 @@ class HomesEndpoints:
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
+
+            if not self._is_home_admin(self.repository.get_home_by_id(home_id), current_uid):
+                return build_api_response(API_OP_FORBIDDEN), 403
 
             self.repository.delete_home(home_id)
             return build_api_response(API_OP_OK)
