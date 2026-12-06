@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from flask import Blueprint
 from firebase_admin import auth
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..authentication.authentication import Authentication
 from ..database.repositories.repository_homes import HomesRepository
@@ -24,10 +24,15 @@ from .http_validation import validate_request
 
 class PanicInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    home_id: str = Field(min_length=1, pattern=r"\S")
     deviceUID: str = Field(min_length=1, pattern=r"\S")
-    name: str = Field(min_length=1, pattern=r"\S")
     coords: FallLocation
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_legacy_device_fields(cls, values):
+        if isinstance(values, dict):
+            return {key: value for key, value in values.items() if key not in ("home_id", "name")}
+        return values
 
 
 class PanicEndpoints:
@@ -60,8 +65,9 @@ class PanicEndpoints:
             if not device or device.get("owner_id") != current_uid:
                 return build_api_response(API_OP_FORBIDDEN), 403
 
-            home = self.homes.get_home_by_id(body.home_id)
-            members = home.get("members", {}) if home else {}
+            home_id = device.get("home_id")
+            home = self.homes.get_home_by_id(home_id) if home_id else None
+            members = (home or {}).get("members") or {}
             if members.get(current_uid, {}).get("role") != "admin":
                 return build_api_response(API_OP_FORBIDDEN), 403
 
@@ -73,6 +79,7 @@ class PanicEndpoints:
                 return build_api_response(API_OP_PANIC_NO_RECIPIENTS, {"user_ids": user_ids})
 
             self.notifier_mng.send_panic_notification(
-                tokens, body.home_id, body.deviceUID, body.name, body.coords.model_dump()
+                tokens, home_id, body.deviceUID, device.get("name") or body.deviceUID,
+                body.coords.model_dump(),
             )
             return build_api_response(API_OP_PANIC_NOTIFIED, {"user_ids": user_ids})

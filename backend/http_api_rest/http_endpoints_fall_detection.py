@@ -1,10 +1,10 @@
 """Endpoint síncrono de detección de caídas."""
 from datetime import datetime, timezone
 
-from flask import Blueprint, request
+from flask import Blueprint
 from firebase_admin import auth
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..database.repositories.repository_homes import HomesRepository
 from ..database.repositories.repository_users import UsersRepository
 from ..database.repositories.repository_devices import DevicesRepository
@@ -53,10 +53,15 @@ class FallDetectionInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     header: FallHeader
     timeseries: FallTimeseries
-    home_id: str = Field(min_length=1, pattern=r"\S")
     deviceUID: str = Field(min_length=1, pattern=r"\S")
-    name: str = Field(min_length=1, pattern=r"\S")
     coords: FallLocation
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_legacy_device_fields(cls, values):
+        if isinstance(values, dict):
+            return {key: value for key, value in values.items() if key not in ("home_id", "name")}
+        return values
 
 #==========================
 #Endpoints
@@ -94,8 +99,9 @@ class FallDetectionEndpoints:
             if not device or device.get("owner_id") != current_uid:
                 return build_api_response(API_OP_FORBIDDEN), 403
 
-            home = self.homes.get_home_by_id(body.home_id)
-            members = home.get("members", {}) if home else {}
+            home_id = device.get("home_id")
+            home = self.homes.get_home_by_id(home_id) if home_id else None
+            members = (home or {}).get("members") or {}
             member = members.get(current_uid, {})
             if member.get("role") != "admin":
                 return build_api_response(API_OP_FORBIDDEN), 403
@@ -107,7 +113,7 @@ class FallDetectionEndpoints:
                 return build_api_response(API_OP_PROCESS_FAILED, {"error_code": result.error_code}), 500
 
             is_fall = bool(result.is_fall_detected)
-            self.devices.add_fall_register(body.deviceUID, request.get_data(as_text=True), is_fall)
+            self.devices.add_fall_register(body.deviceUID, body.model_dump_json(), is_fall)
 
             if is_fall:
                 self.load_fall_stats(body.deviceUID)
@@ -115,7 +121,8 @@ class FallDetectionEndpoints:
                 tokens = list(dict.fromkeys(token for token in tokens if token))
                 if tokens:
                     self.notifier_mng.send_fall_notification(
-                        tokens, body.home_id, body.deviceUID, body.name, body.coords.model_dump()
+                        tokens, home_id, body.deviceUID, device.get("name") or body.deviceUID,
+                        body.coords.model_dump(),
                     )
                 else:
                     # TODO: Definir la acción posterior del servidor ante una caída sin destinatarios.
