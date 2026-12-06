@@ -27,6 +27,7 @@ https://us-central1-grand-safe-band.cloudfunctions.net/api/grandsafelife/api/v1/
 | Homes | POST | `/grandsafelife/api/v1/homes` | Crea o reemplaza un documento de hogar. | Monitores | createHome |
 | Homes | PATCH | `/grandsafelife/api/v1/homes/{home_id}` | Actualiza parcialmente un hogar. | Monitores | updateHome |
 | Homes | DELETE | `/grandsafelife/api/v1/homes/{home_id}` | Elimina el hogar indicado. | Monitores | deleteHome |
+| Homes | DELETE | `/grandsafelife/api/v1/homes/{home_id}/members/{user_id}` | Quita a un observador del hogar y elimina su referencia de usuario. | Monitores | removeHomeMember |
 | Devices | GET | `/grandsafelife/api/v1/devices/{device_id}` | Recupera un dispositivo accesible por ID. | Monitores | getDeviceByID |
 | Devices | POST | `/grandsafelife/api/v1/devices` | Crea o reemplaza un documento de dispositivo. | Monitores | createDevice |
 | Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}` | Actualiza la configuración editable de un dispositivo. | Monitores | updateDevice |
@@ -450,7 +451,7 @@ convertirlo al persistir; si se omite, se conserva. El servidor aplica
 
 ### `DELETE /grandsafelife/api/v1/homes/{home_id}`
 
-- Descripción: elimina el hogar indicado y su referencia en `users/{user_id}/homes` para todos sus miembros. Flutter libera sus dispositivos mediante llamadas separadas.
+- Descripción: elimina el hogar indicado y su referencia en `users/{user_id}/homes` para todos sus miembros. El servidor quita el campo `home_id` de los dispositivos vinculados.
 - Body: no aplica.
 
 Response:
@@ -464,10 +465,21 @@ Response:
 
 El repositorio elimina `homes[home_id]` del mapa de hogares de cada usuario listado
 en `members`, conservando sus otros hogares. Omite usuarios que ya no existen.
-La limpieza de referencias y la eliminación del documento del hogar (incluido su
-campo `members`) se confirman en un mismo lote de Firestore. La ruta exige rol
+La limpieza de referencias de usuario, la desvinculación de los dispositivos y la
+eliminación del hogar con su mapa de miembros se confirman en un mismo lote de Firestore. La ruta exige rol
 `admin` y devuelve HTTP `403` si el hogar no existe o el usuario carece de ese
 rol. Las subcolecciones no se eliminan.
+
+### `DELETE /grandsafelife/api/v1/homes/{home_id}/members/{user_id}`
+
+Permite que un observador abandone el hogar o que un administrador del hogar
+lo expulse. La ruta elimina `members[user_id]` de `homes/{home_id}` y
+`homes[home_id]` de `users/{user_id}` en un mismo lote de Firestore. Los demás
+hogares y miembros se conservan.
+
+Se envía sin cuerpo. Devuelve HTTP `200` con `op_status: 0` al completar la
+operación, `401` si falla la autenticación y `403` si el hogar no existe, si
+el usuario no está autorizado o si el miembro objetivo es administrador.
 
 ## 6 - Endpoints "Devices"
 

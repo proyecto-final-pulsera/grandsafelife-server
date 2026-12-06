@@ -1,6 +1,7 @@
 """Repositorio de hogares autenticados mediante Cloud Firestore."""
 from datetime import datetime, timezone
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
 from ..database import get_firestore_client
 
@@ -54,6 +55,20 @@ class HomesRepository:
         except Exception as error:
             raise RuntimeError(f'Error updating home: {error}') from error
 
+    def remove_member(self, home_id, user_id):
+        home_ref = self.db.collection('homes').document(home_id)
+        user_ref = self.db.collection('users').document(user_id)
+        batch = self.db.batch()
+        batch.update(home_ref, {
+            FieldPath('members', user_id).to_api_repr(): firestore.DELETE_FIELD,
+            'updated_at': firestore.SERVER_TIMESTAMP,
+        })
+        if user_ref.get().exists:
+            batch.update(user_ref, {
+                FieldPath('homes', home_id).to_api_repr(): firestore.DELETE_FIELD,
+            })
+        batch.commit()
+
     def delete_home(self, home_id):
         try:
             home_ref = self.db.collection('homes').document(home_id)
@@ -68,7 +83,16 @@ class HomesRepository:
                 if user_ref.get().exists:
                     batch.update(user_ref, {home_field: firestore.DELETE_FIELD})
 
-            # members es un campo del documento y se elimina junto con él.
+            devices = self.db.collection('devices').where(
+                filter=FieldFilter('home_id', '==', home_id),
+            ).get()
+            for device in devices:
+                batch.update(device.reference, {
+                    'home_id': firestore.DELETE_FIELD,
+                    'updated_at': firestore.SERVER_TIMESTAMP,
+                })
+
+            # El documento contiene el mapa de miembros del hogar.
             batch.delete(home_ref)
             batch.commit()
         except Exception as error:

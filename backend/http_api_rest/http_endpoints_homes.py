@@ -107,6 +107,28 @@ class HomesEndpoints:
             )
             return build_api_response(API_OP_OK)
 
+        @self.blueprint.delete("/<home_id>/members/<user_id>")
+        def remove_member(home_id, user_id):
+            authorization, _, _ = validate_request()
+            try:
+                current_uid = self.authentication.get_current_user_uid(authorization)
+            except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
+                return build_api_response(API_OP_UNAUTHORIZED), 401
+
+            home = self.repository.get_home_by_id(home_id)
+            members = (home or {}).get("members") or {}
+            member = members.get(user_id)
+            is_admin = self._is_home_admin(home, current_uid)
+            if not home or (current_uid != user_id and not is_admin):
+                return build_api_response(API_OP_FORBIDDEN), 403
+            if member is not None and (
+                not isinstance(member, dict) or member.get("role") == "admin"
+            ):
+                return build_api_response(API_OP_FORBIDDEN), 403
+
+            self.repository.remove_member(home_id, user_id)
+            return build_api_response(API_OP_OK)
+
         @self.blueprint.delete("/<home_id>")
         def delete_home(home_id):
             authorization, _, _ = validate_request()
