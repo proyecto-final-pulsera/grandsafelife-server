@@ -17,8 +17,10 @@ API_OP_FORBIDDEN = 4
 API_OP_USER_NOT_REGISTERED = 7
 API_OP_PANIC_NOTIFIED = 8
 API_OP_PANIC_NO_RECIPIENTS = 9
+API_OP_DEVICE_LINK_LOST = 10
 
 API_OP_BRIEFS = {
+    API_OP_DEVICE_LINK_LOST: "Device link lost",
     API_OP_OK: "Operation completed successfully",
     API_OP_FALL_DETECTED: "Fall detected",
     API_OP_FALL_NOT_DETECTED: "Fall not detected",

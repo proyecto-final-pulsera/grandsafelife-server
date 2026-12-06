@@ -11,13 +11,13 @@ from ..database.repositories.repository_users import UsersRepository
 from ..database.repositories.repository_devices import DevicesRepository
 from ..database.repositories.repository_devices_stats import DevicesStatsRepository
 from .api_op_codes import (
-    API_OP_FORBIDDEN,
     API_OP_PANIC_NO_RECIPIENTS,
     API_OP_PANIC_NOTIFIED,
     API_OP_UNAUTHORIZED,
     build_api_response,
 )
 from .http_endpoints_fall_detection import FallLocation
+from .http_endpoints_devices import validate_wristband_link
 from .http_endpoints_devices_stats import monthly_event_updates
 from .http_validation import validate_request
 
@@ -62,14 +62,13 @@ class PanicEndpoints:
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
             device = self.devices.get_device_by_id(body.deviceUID)
-            if not device or device.get("owner_id") != current_uid:
-                return build_api_response(API_OP_FORBIDDEN), 403
-
-            home_id = device.get("home_id")
-            home = self.homes.get_home_by_id(home_id) if home_id else None
-            members = (home or {}).get("members") or {}
-            if members.get(current_uid, {}).get("role") != "admin":
-                return build_api_response(API_OP_FORBIDDEN), 403
+            # Verifica que el usuario sea titular de la pulsera y admin de su hogar.
+            home, error = validate_wristband_link(device, current_uid, self.homes)
+            if error is not None:
+                return error
+            # Los miembros del hogar actual son los destinatarios de la alerta.
+            home_id = device["home_id"]
+            members = home.get("members") or {}
 
             self._load_panic_stats(body.deviceUID)
             user_ids = list(members)

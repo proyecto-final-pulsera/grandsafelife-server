@@ -5,10 +5,17 @@ from typing import Literal
 from flask import Blueprint
 from firebase_admin import auth
 from google.cloud import firestore
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ..authentication.authentication import Authentication
-from .api_op_codes import API_OP_OK, API_OP_UNAUTHORIZED, API_OP_FORBIDDEN, API_OP_PROCESS_FAILED, build_api_response
+from .api_op_codes import (
+    API_OP_DEVICE_LINK_LOST,
+    API_OP_FORBIDDEN,
+    API_OP_OK,
+    API_OP_PROCESS_FAILED,
+    API_OP_UNAUTHORIZED,
+    build_api_response,
+)
 from .http_endpoints_users import NotificationsTokenInput
 from .http_validation import validate_request
 
@@ -18,8 +25,20 @@ from .http_validation import validate_request
 #==========================
 
 
-class DeviceUpdateInput(RootModel[dict[str, JsonValue]]):
-    """Mapa parcial de campos; conserva nombres, valores nulos y mapas anidados."""
+class DeviceNameInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, pattern=r"\S")
+
+
+class DeviceLocationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    long: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
+class DeviceLocationUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    coords: DeviceLocationInput | None
 
 
 class DeviceCreateInput(BaseModel):
@@ -46,24 +65,35 @@ class WristbandBleStatusInput(WristbandInput):
 class WristbandStateInput(WristbandInput):
     state: Literal["WORN", "NOT_WORN"]
 
+#==========================
+#Validez de vinculacion
+#==========================
+
+def validate_wristband_link(device, current_uid, homes):
+    """Devuelve el hogar autorizado o el error del vínculo."""
+    home_id = (device or {}).get("home_id")
+    if not device or device.get("owner_id") != current_uid or not home_id:
+        return None, (build_api_response(API_OP_DEVICE_LINK_LOST), 403)
+
+    home = homes.get_home_by_id(home_id)
+    if home is None:
+        return None, (build_api_response(API_OP_DEVICE_LINK_LOST), 403)
+
+    member = (home.get("members") or {}).get(current_uid) or {}
+    if member.get("role") != "admin":
+        return None, (build_api_response(API_OP_FORBIDDEN), 403)
+    return home, None
+
 
 def authorize_wristband(authentication, authorization, device_id, devices, homes):
-    """Verifica el token, la propiedad de la pulsera y el rol en su hogar real."""
     try:
         current_uid = authentication.get_current_user_uid(authorization)
     except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
         return build_api_response(API_OP_UNAUTHORIZED), 401
 
     device = devices.get_device_by_id(device_id)
-    if not device or device.get("owner_id") != current_uid:
-        return build_api_response(API_OP_FORBIDDEN), 403
-
-    home_id = device.get("home_id")
-    home = homes.get_home_by_id(home_id) if home_id else None
-    member = ((home or {}).get("members") or {}).get(current_uid) or {}
-    if member.get("role") != "admin":
-        return build_api_response(API_OP_UNAUTHORIZED), 403
-    return None
+    _, error = validate_wristband_link(device, current_uid, homes)
+    return error
 
 
 #==========================
@@ -227,32 +257,20 @@ class DevicesEndpoints:
         #Update
         #-------------------------
 
-        @self.blueprint.patch("/devices/<device_id>")
-        def update_device(device_id):
-            authorization, body, _ = validate_request(body_model=DeviceUpdateInput)
-
-            # Autenticación antes de ejecutar el process.
+        @self.blueprint.patch("/devices/<device_id>/name")
+        def update_device_name(device_id):
+            authorization, body, _ = validate_request(body_model=DeviceNameInput)
             try:
                 current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
-            print(f"[AUTH SERVER] uid={current_uid}", flush=True)
-
             device = self.repository.get_device_by_id(device_id)
             if device is None or not self._is_home_admin(device.get("home_id"), current_uid):
                 return build_api_response(API_OP_FORBIDDEN), 403
 
-            updates = body.model_dump(exclude_unset=True)
-            if any(field == "`home_id`" or field.startswith(("home_id.", "`home_id`.")) for field in updates):
-                return build_api_response(API_OP_FORBIDDEN), 403
-            if "home_id" in updates and updates["home_id"] != device.get("home_id"):
-                if not self._is_home_admin(updates["home_id"], current_uid):
-                    return build_api_response(API_OP_FORBIDDEN), 403
-
-            self.repository.update_device(device_id, updates)
+            self.repository.update_device(device_id, {"name": body.name})
             return build_api_response(API_OP_OK)
-
 
         #--------------------------
         #Delete
@@ -293,7 +311,7 @@ class DevicesEndpoints:
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
 
-            device = self.repository.get_device_by_id(device_id,)
+            device = self.repository.get_device_by_id(device_id)
             return build_api_response(API_OP_OK, device)
 
         @self.blueprint.get("/users/<owner_id>/devices")
@@ -337,13 +355,8 @@ class DevicesEndpoints:
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
             device = self.repository.get_device_by_id(device_id)
-            if device is None:
-                return build_api_response(API_OP_PROCESS_FAILED), 404
-            if device.get("owner_id") != current_uid or not self._is_home_admin(
-                device.get("home_id"), current_uid,
-            ):
-                return build_api_response(API_OP_FORBIDDEN), 403
-            return None
+            _, error = validate_wristband_link(device, current_uid, self.homes)
+            return error
 
         @self.blueprint.post("/devices/<device_id>/notifications_token")
         def set_notifications_token(device_id):
@@ -370,6 +383,19 @@ class DevicesEndpoints:
         #==========================
         # Ubicacion
         #==========================
+
+        @self.blueprint.patch("/devices/<device_id>/location")
+        def update_device_location(device_id):
+            authorization, body, _ = validate_request(body_model=DeviceLocationUpdateInput)
+            error = authorize_wristband(
+                self.authentication, authorization, device_id, self.repository, self.homes,
+            )
+            if error is not None:
+                return error
+
+            coords = body.coords.model_dump() if body.coords is not None else {"lat": None, "long": None}
+            self.repository.update_device(device_id, {"coords": coords})
+            return build_api_response(API_OP_OK)
 
         @self.blueprint.get("/devices/<device_id>/location")
         def get_device_location(device_id):

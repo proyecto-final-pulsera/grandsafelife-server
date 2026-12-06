@@ -29,9 +29,10 @@ https://us-central1-grand-safe-band.cloudfunctions.net/api/grandsafelife/api/v1/
 | Homes | DELETE | `/grandsafelife/api/v1/homes/{home_id}` | Elimina el hogar indicado. | Monitores | deleteHome |
 | Homes | DELETE | `/grandsafelife/api/v1/homes/{home_id}/members/{user_id}` | Quita a un observador del hogar y elimina su referencia de usuario. | Monitores | removeHomeMember |
 | Devices | GET | `/grandsafelife/api/v1/devices/{device_id}` | Recupera un dispositivo accesible por ID. | Monitores | getDeviceByID |
-| Devices | POST | `/grandsafelife/api/v1/devices` | Crea o reemplaza un documento de dispositivo. | Monitores | createDevice |
-| Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}` | Actualiza la configuración editable de un dispositivo. | Monitores | updateDevice |
-| Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}` | Elimina el documento del dispositivo. | Monitores | deleteDevice |
+| Devices | POST | `/grandsafelife/api/v1/devices` | Crea o reemplaza un documento de dispositivo. | Anciano | createDevice |
+| Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}/name` | Cambia el nombre del dispositivo. | Monitores | updateDeviceName |
+| Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}/location` | Guarda o borra la ubicación de la pulsera. | Anciano | updateDeviceLocation / clearDeviceLocation |
+| Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}` | Elimina el documento del dispositivo. | Monitores / Anciano | deleteDevice |
 | Devices | POST | `/grandsafelife/api/v1/devices/{device_id}/notifications_token` | Registra o reemplaza el token de notificaciones. | Anciano | set_notifications_token |
 | Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}/notifications_token` | Elimina el token de notificaciones. | Anciano | delete_notifications_token |
 | Devices | GET | `/grandsafelife/api/v1/users/{owner_id}/devices` | Recupera dispositivos por administrador propietario. | Monitores | queryDevicesByOwner |
@@ -57,6 +58,7 @@ https://us-central1-grand-safe-band.cloudfunctions.net/api/grandsafelife/api/v1/
 | 7 | `User not registered` | Usuario no registrado. |
 | 8 | `Monitors Notified` | Aviso de pánico enviado. |
 | 9 | `Panic alert without notification recipients` | Alerta de pánico sin destinatarios. |
+| 10 | `Device link lost` | Se perdió el vínculo de la pulsera (`DEVICE_LINK_LOST`). |
 
 ## 3 - Convenciones generales
 
@@ -451,7 +453,7 @@ convertirlo al persistir; si se omite, se conserva. El servidor aplica
 
 ### `DELETE /grandsafelife/api/v1/homes/{home_id}`
 
-- Descripción: elimina el hogar indicado y su referencia en `users/{user_id}/homes` para todos sus miembros. El servidor quita el campo `home_id` de los dispositivos vinculados.
+- Descripción: elimina el hogar indicado y su referencia en `users/{user_id}/homes` para todos sus miembros. El servidor elimina los documentos de las pulseras asociadas. Para los demás dispositivos, quita `home_id` y actualiza `updated_at`.
 - Body: no aplica.
 
 Response:
@@ -465,8 +467,8 @@ Response:
 
 El repositorio elimina `homes[home_id]` del mapa de hogares de cada usuario listado
 en `members`, conservando sus otros hogares. Omite usuarios que ya no existen.
-La limpieza de referencias de usuario, la desvinculación de los dispositivos y la
-eliminación del hogar con su mapa de miembros se confirman en un mismo lote de Firestore. La ruta exige rol
+Los cambios del hogar, sus miembros y sus dispositivos se confirman en un mismo
+lote de Firestore. La ruta exige rol
 `admin` y devuelve HTTP `403` si el hogar no existe o el usuario carece de ese
 rol. Las subcolecciones no se eliminan.
 
@@ -512,9 +514,17 @@ El cálculo se hace en cada consulta, sin actualizar el `is_active` almacenado.
 Los hubs conservan su comportamiento anterior. En JSON `app_keep_alive` se expresa
 en milisegundos Unix, mientras que en Firestore permanece como Timestamp.
 
-El datasource permite leer, crear o reemplazar, actualizar y eliminar documentos
-de dispositivos. La pantalla de asociación utiliza `updateDevice` sobre un
-dispositivo existente. El registro de un dispositivo y su asociación son operaciones distintas.
+### Validación del vínculo de la pulsera
+
+Se aplica al reportar keep-alive, conexión BLE, batería, estado de uso, pasos,
+ubicación, token de notificaciones, caídas y pánico. El servidor usa `owner_id`
+y `home_id` del dispositivo guardado en Firestore.
+
+| HTTP | OP STATUS | Cuándo se devuelve |
+| ---: | ---: | --- |
+| 401 | 5 | Falla la autenticación del usuario. |
+| 403 | 10 | El dispositivo no existe, el UID autenticado difiere de `owner_id` o el dispositivo no tiene un hogar válido. |
+| 403 | 4 | El titular carece del rol `admin` en su hogar. |
 
 Las fechas se expresan en milisegundos Unix. Flutter las convierte a `Timestamp`.
 Los tipos son `hub` y `pulsera`; para hubs sin batería se utiliza -1.
@@ -557,8 +567,7 @@ a `Timestamp`, sin inventar fechas para documentos que no las tengan.
 ### `POST /grandsafelife/api/v1/devices`
 
 - Descripción: crea un documento o reemplaza completamente el del ID indicado.
-- Function: `createDevice(data, id: ...)`, disponible en el datasource aunque no
-  se invoque actualmente desde las pantallas.
+- La app de la pulsera usa `createDevice` para el alta y la reasociación.
 
 Body de ejemplo:
 
@@ -579,15 +588,16 @@ Body de ejemplo:
 }
 ```
 
-`device_id` es opcional: corresponde al argumento `id` del datasource y selecciona
-el documento. Flutter lo omite cuando el argumento es `null` o vacío; el servidor
-genera entonces un ID. Los campos dentro de `data`, incluido un eventual `id`,
-son datos del documento y no seleccionan su ruta. `data` es un objeto JSON que
-conserva campos adicionales, mapas, listas y valores nulos.
+`device_id` selecciona el documento. La app envía el ID de la pulsera. Si se
+omite el campo, el servidor genera un ID. Los campos dentro de `data`, incluido
+un eventual `id`, se guardan como datos del documento. `data` admite mapas,
+listas, campos adicionales y valores nulos.
 
 El usuario debe ser administrador del hogar indicado en `data.home_id`. Si el
 `device_id` ya existe, también debe administrar el hogar actual del dispositivo.
-Si no cumple esos requisitos, recibe HTTP `403`. Para registrar varias pulseras
+Si no cumple esos requisitos, recibe HTTP `403`. Un alta con el mismo ID
+reemplaza el registro anterior y lo asocia al hogar indicado en la misma
+escritura. Para registrar varias pulseras
 en un mismo hogar, cada una debe tener un `device_id` distinto. La telemetría y
 la gestión del token requieren que `owner_id` coincida con el UID autenticado.
 
@@ -600,39 +610,30 @@ Response:
 {"op_status": 0, "brief": "Operation completed successfully", "resp": "dev_a81f23"}
 ```
 
-### `PATCH /grandsafelife/api/v1/devices/{device_id}`
+### `PATCH /grandsafelife/api/v1/devices/{device_id}/name`
 
-- Descripción: actualiza parcialmente los campos del documento del dispositivo.
-
-Body de ejemplo:
-
-```json
-{
-  "name": "Sensor Dormitorio",
-  "connection_by": "hub_001"
-}
-```
-
-Response:
+Cambia solo `name`. Requiere rol `admin` en el hogar actual del dispositivo.
+Si el dispositivo no existe o falta el rol, devuelve HTTP `403` con `op_status: 4`.
+El nombre debe contener al menos un carácter distinto de un espacio.
 
 ```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully"
-}
+{"name": "Sensor Dormitorio"}
 ```
 
-El body es el mapa parcial recibido por `updateDevice`: conserva `coords`, `id`,
-campos adicionales, mapas anidados, rutas de campo con puntos y valores `null`.
-No se restringe a una selección de campos del modelo Flutter. Los valores de
-`created_at` que sean `Timestamp` se transportan como milisegundos Unix.
-Flutter omite `updated_at`, que genera el servidor en cada actualización.
+### `PATCH /grandsafelife/api/v1/devices/{device_id}/location`
 
-El servidor conserva los campos omitidos y reemplaza los mapas completos que
-se envían. El usuario debe administrar el hogar actual del dispositivo y, si
-cambia `home_id`, también el hogar de destino. Un dispositivo inexistente, un
-destino vacío o una solicitud sin el rol requerido devuelve HTTP `403`.
-El cambio de hogar se expresa mediante el campo completo `home_id`.
+Guarda las coordenadas de la pulsera. La latitud admite valores de −90 a 90 y
+la longitud, de −180 a 180. Usa la [validación del vínculo](#validación-del-vínculo-de-la-pulsera).
+
+```json
+{"coords": {"lat": -34.6037, "long": -58.3816}}
+```
+
+Para borrar la ubicación, enviar `{"coords": null}`. El servidor guarda `lat` y
+`long` con valor `null`.
+
+Las dos rutas devuelven HTTP `200` con `op_status: 0` y actualizan `updated_at`.
+Un `PATCH` directo a `/devices/{device_id}` devuelve HTTP `405`.
 
 ### `DELETE /grandsafelife/api/v1/devices/{device_id}`
 
@@ -648,13 +649,13 @@ Response:
 
 Requiere rol `admin` en el hogar registrado en el dispositivo. Si el dispositivo
 no existe o el usuario carece de ese rol, devuelve HTTP `403`. El borrado se
-limita al documento del dispositivo. Flutter retorna `void`.
+limita al documento del dispositivo y conserva el hogar y las subcolecciones.
 
 ### `POST` y `DELETE /grandsafelife/api/v1/devices/{device_id}/notifications_token`
 
 - `POST` registra o reemplaza el token con el cuerpo `{"token": "<token>"}`.
 - `DELETE` elimina el campo `notifications_token` y se envía sin cuerpo.
-- Ambas rutas exigen que el usuario autenticado sea dueño del dispositivo y administrador de su hogar. Devuelven `200` al completar la operación, `401` si falla la autenticación, `403` si falta alguno de esos permisos y `404` si el dispositivo no existe.
+- Ambas rutas usan la [validación del vínculo](#validación-del-vínculo-de-la-pulsera). Devuelven HTTP `200` al completar la operación.
 
 ### `GET /grandsafelife/api/v1/users/{owner_id}/devices`
 
@@ -978,7 +979,7 @@ Resultados:
 Errores HTTP:
 - `422` por formato inválido
 - `401` por autenticación
-- `403` por permisos
+- `403` con `op_status: 10` si se perdió el vínculo o `op_status: 4` si el titular carece del rol `admin`.
 - `500` con `op_status: 3` y `resp.error_code` si falla el detector.
 
 ## 10 - Endpoints "Panic Button"
@@ -1021,4 +1022,4 @@ Resultados:
 Errores HTTP:
 - `422` por formato inválido
 - `401` por autenticación
-- `403` por permisos
+- `403` con `op_status: 10` si se perdió el vínculo o `op_status: 4` si el titular carece del rol `admin`.

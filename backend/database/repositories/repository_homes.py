@@ -87,10 +87,13 @@ class HomesRepository:
                 filter=FieldFilter('home_id', '==', home_id),
             ).get()
             for device in devices:
-                batch.update(device.reference, {
-                    'home_id': firestore.DELETE_FIELD,
-                    'updated_at': firestore.SERVER_TIMESTAMP,
-                })
+                if (device.to_dict() or {}).get('type') == 'pulsera':
+                    batch.delete(device.reference)
+                else:
+                    batch.update(device.reference, {
+                        'home_id': firestore.DELETE_FIELD,
+                        'updated_at': firestore.SERVER_TIMESTAMP,
+                    })
 
             # El documento contiene el mapa de miembros del hogar.
             batch.delete(home_ref)

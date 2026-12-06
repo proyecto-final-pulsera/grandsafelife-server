@@ -79,6 +79,7 @@ class BaseApiTest(unittest.TestCase):
                             {'email': self.key + '@example.com', 'password': 'LocalTest123!', 'returnSecureToken': True})
         self.assertEqual(status, 200, user)
         self.token = user['idToken']
+        self.uid = user['localId']
         self.addCleanup(self.cleanup)
 
     def cleanup(self):
