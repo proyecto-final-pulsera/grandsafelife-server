@@ -121,48 +121,60 @@ class DevicesEndpoints:
             send_notification(
                 tokens, home_id, device_id, device.get("name") or device_id,
             )
+    #==========================
+    # Helper permisos
+    #==========================
+    def _is_home_admin(self, home_id, current_uid):
+        if not isinstance(home_id, str) or not home_id.strip():
+            return False
+        home = self.homes.get_home_by_id(home_id)
+        member = ((home or {}).get("members") or {}).get(current_uid)
+        return isinstance(member, dict) and member.get("role") == "admin"
 
+    #==========================
+    # Helper de datos parciales
+    #==========================
+
+    def _receive_wristband_data(self, model, operation):
+        authorization, body, _ = validate_request(body_model=model)
+        error = authorize_wristband(
+            self.authentication, authorization, body.device_id, self.repository, self.homes,
+        )
+        if error is not None:
+            return error
+        if operation == "battery":
+            self.repository.update_device(body.device_id, {"battery": body.level})
+            if body.level <= 20:
+                self._process_secondary_notification(body.device_id, operation)
+        elif operation == "app_keep_alive":
+            self.repository.update_device(body.device_id, {
+                "app_keep_alive": firestore.SERVER_TIMESTAMP,
+            })
+        elif operation == "ble_status":
+            self.repository.update_device(body.device_id, {"ble_connected": body.connected})
+            if not body.connected:
+                self._process_secondary_notification(body.device_id, operation)
+        elif operation == "state":
+            self.repository.update_device(body.device_id, {"is_worn": body.state == "WORN"})
+            if body.state == "NOT_WORN":
+                self._process_secondary_notification(body.device_id, operation)
+        data = body.model_dump()
+        self.last_wristband_data[operation] = data
+        print(f"[WRISTBAND {operation}] {data}", flush=True)
+        return build_api_response(API_OP_OK)
+    
+    #==========================
+    # Endpointss
+    #==========================
     def _register_routes(self):
         """Registra las operaciones HTTP disponibles para dispositivos."""
-
-        #==========================
-        # Helpers comunes
-        #==========================
-
-        def receive_wristband_data(model, operation):
-            authorization, body, _ = validate_request(body_model=model)
-            error = authorize_wristband(
-                self.authentication, authorization, body.device_id, self.repository, self.homes,
-            )
-            if error is not None:
-                return error
-            if operation == "battery":
-                self.repository.update_device(body.device_id, {"battery": body.level})
-                if body.level <= 20:
-                    self._process_secondary_notification(body.device_id, operation)
-            elif operation == "app_keep_alive":
-                self.repository.update_device(body.device_id, {
-                    "app_keep_alive": firestore.SERVER_TIMESTAMP,
-                })
-            elif operation == "ble_status":
-                self.repository.update_device(body.device_id, {"ble_connected": body.connected})
-                if not body.connected:
-                    self._process_secondary_notification(body.device_id, operation)
-            elif operation == "state":
-                self.repository.update_device(body.device_id, {"is_worn": body.state == "WORN"})
-                if body.state == "NOT_WORN":
-                    self._process_secondary_notification(body.device_id, operation)
-            data = body.model_dump()
-            self.last_wristband_data[operation] = data
-            print(f"[WRISTBAND {operation}] {data}", flush=True)
-            return build_api_response(API_OP_OK)
 
         #==========================
         # Keep Alive
         #==========================
         @self.blueprint.post("/wristband-app-keep-alive")
         def keep_alive_wristband_app():
-            return receive_wristband_data(WristbandInput, "app_keep_alive")
+            return self._receive_wristband_data(WristbandInput, "app_keep_alive")
 
         #==========================
         # Estado pulsera
@@ -170,15 +182,15 @@ class DevicesEndpoints:
 
         @self.blueprint.post("/wristband-ble-status")
         def set_ble_status():
-            return receive_wristband_data(WristbandBleStatusInput, "ble_status")
+            return self._receive_wristband_data(WristbandBleStatusInput, "ble_status")
 
         @self.blueprint.post("/wristband-battery")
         def wristband_battery():
-            return receive_wristband_data(WristbandBatteryInput, "battery")
+            return self._receive_wristband_data(WristbandBatteryInput, "battery")
 
         @self.blueprint.post("/wristband-state")
         def wristband_state():
-            return receive_wristband_data(WristbandStateInput, "state")
+            return self._receive_wristband_data(WristbandStateInput, "state")
 
         #==========================
         # Info pulsera CRUD
@@ -200,7 +212,15 @@ class DevicesEndpoints:
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
 
-            device_id = self.repository.create_device(body.data,body.device_id,)
+            if not self._is_home_admin(body.data.get("home_id"), current_uid):
+                return build_api_response(API_OP_FORBIDDEN), 403
+
+            if body.device_id is not None:
+                existing = self.repository.get_device_by_id(body.device_id)
+                if existing is not None and not self._is_home_admin(existing.get("home_id"), current_uid):
+                    return build_api_response(API_OP_FORBIDDEN), 403
+
+            device_id = self.repository.create_device(body.data, body.device_id)
             return build_api_response(API_OP_OK, device_id)
 
         #--------------------------
@@ -219,7 +239,18 @@ class DevicesEndpoints:
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
 
-            self.repository.update_device(device_id, body.model_dump(exclude_unset=True),)
+            device = self.repository.get_device_by_id(device_id)
+            if device is None or not self._is_home_admin(device.get("home_id"), current_uid):
+                return build_api_response(API_OP_FORBIDDEN), 403
+
+            updates = body.model_dump(exclude_unset=True)
+            if any(field == "`home_id`" or field.startswith(("home_id.", "`home_id`.")) for field in updates):
+                return build_api_response(API_OP_FORBIDDEN), 403
+            if "home_id" in updates and updates["home_id"] != device.get("home_id"):
+                if not self._is_home_admin(updates["home_id"], current_uid):
+                    return build_api_response(API_OP_FORBIDDEN), 403
+
+            self.repository.update_device(device_id, updates)
             return build_api_response(API_OP_OK)
 
 
@@ -238,6 +269,10 @@ class DevicesEndpoints:
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
+
+            device = self.repository.get_device_by_id(device_id)
+            if device is None or not self._is_home_admin(device.get("home_id"), current_uid):
+                return build_api_response(API_OP_FORBIDDEN), 403
 
             self.repository.delete_device(device_id)
             return build_api_response(API_OP_OK)
@@ -304,7 +339,9 @@ class DevicesEndpoints:
             device = self.repository.get_device_by_id(device_id)
             if device is None:
                 return build_api_response(API_OP_PROCESS_FAILED), 404
-            if device.get("owner_id") != current_uid:
+            if device.get("owner_id") != current_uid or not self._is_home_admin(
+                device.get("home_id"), current_uid,
+            ):
                 return build_api_response(API_OP_FORBIDDEN), 403
             return None
 
@@ -346,5 +383,11 @@ class DevicesEndpoints:
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
 
-            location = self.repository.get_device_location(device_id,)
+            device = self.repository.get_device_by_id(device_id)
+            home_id = device.get("home_id") if device else None
+            home = self.homes.get_home_by_id(home_id) if home_id else None
+            if not home or current_uid not in (home.get("members") or {}):
+                return build_api_response(API_OP_FORBIDDEN), 403
+
+            location = self.repository.get_device_location(device_id)
             return build_api_response(API_OP_OK, location)
