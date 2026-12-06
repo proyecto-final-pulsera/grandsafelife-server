@@ -30,7 +30,7 @@ class DeviceConnectivityTests(unittest.TestCase):
         homes.get_home_by_id.return_value = {'members': {'owner': {'role': 'admin'}}}
         self.endpoints = DevicesEndpoints(self.repository, homes)
         self.endpoints.authentication = Mock()
-        self.endpoints.authentication.get_current_user_uid.return_value = ('owner', 'WRISTBAND_APP')
+        self.endpoints.authentication.get_current_user_uid.return_value = 'owner'
         app = Flask(__name__)
         app.register_blueprint(self.endpoints.blueprint)
 
@@ -134,7 +134,7 @@ class DeviceConnectivityTests(unittest.TestCase):
         self.db.collection.return_value.document.return_value.update.assert_not_called()
 
     def test_unauthorized_reporting_does_not_write(self):
-        self.endpoints.authentication.get_current_user_uid.return_value = ('other', 'WRISTBAND_APP')
+        self.endpoints.authentication.get_current_user_uid.return_value = 'other'
         for path, body in [
             ('/wristband-app-keep-alive', {'device_id': 'band'}),
             ('/wristband-ble-status', {'device_id': 'band', 'connected': True}),

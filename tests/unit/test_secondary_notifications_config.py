@@ -24,7 +24,7 @@ class SecondaryNotificationsConfigTests(unittest.TestCase):
         self.repository = UsersRepository(self.db)
         endpoints = UsersEndpoints(self.repository)
         self.authentication = Mock()
-        self.authentication.get_current_user_uid.return_value = ('monitor', 'MONITOR_APP')
+        self.authentication.get_current_user_uid.return_value = 'monitor'
         endpoints.authentication = self.authentication
         app = Flask(__name__)
         app.register_blueprint(endpoints.blueprint)
@@ -93,7 +93,7 @@ class SecondaryNotificationsConfigTests(unittest.TestCase):
             self.authentication.get_current_user_uid.side_effect = ValueError('Invalid token')
             self.assertEqual(self.client.open(self.url, method=method, headers=self.headers, **body).status_code, 401)
             self.authentication.get_current_user_uid.side_effect = None
-            self.authentication.get_current_user_uid.return_value = ('other', 'MONITOR_APP')
+            self.authentication.get_current_user_uid.return_value = 'other'
             self.assertEqual(self.client.open(self.url, method=method, headers=self.headers, **body).status_code, 403)
         self.assertEqual(self.db.mock_calls, [])
 
@@ -104,7 +104,7 @@ class NewUserNotificationDefaultsTests(unittest.TestCase):
         repository.create_user.return_value = {'user_id': 'monitor'}
         endpoints = UsersEndpoints(repository)
         endpoints.authentication = Mock()
-        endpoints.authentication.get_current_user_uid.return_value = ('monitor', 'MONITOR_APP')
+        endpoints.authentication.get_current_user_uid.return_value = 'monitor'
         app = Flask(__name__)
         app.register_blueprint(endpoints.blueprint)
         response = app.test_client().post('/grandsafelife/api/v1/users',

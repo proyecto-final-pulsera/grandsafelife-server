@@ -29,7 +29,7 @@ class LowBatteryTests(unittest.TestCase):
         endpoints = DevicesEndpoints(self.devices, self.homes, self.users, self.notifier)
         self.authentication = Mock()
         endpoints.authentication = self.authentication
-        self.authentication.get_current_user_uid.return_value = ('owner', 'WRISTBAND_APP')
+        self.authentication.get_current_user_uid.return_value = 'owner'
         app = Flask(__name__)
         app.register_blueprint(endpoints.blueprint)
 
@@ -79,9 +79,9 @@ class LowBatteryTests(unittest.TestCase):
         self.authentication.get_current_user_uid.side_effect = ValueError('Invalid token')
         self.assertEqual(self.post(20).status_code, 401)
         self.authentication.get_current_user_uid.side_effect = None
-        self.authentication.get_current_user_uid.return_value = ('other', 'WRISTBAND_APP')
+        self.authentication.get_current_user_uid.return_value = 'other'
         self.assertEqual(self.post(20).status_code, 403)
-        self.authentication.get_current_user_uid.return_value = ('owner', 'WRISTBAND_APP')
+        self.authentication.get_current_user_uid.return_value = 'owner'
         self.homes.get_home_by_id.return_value = {'members': {'owner': {'role': 'member'}}}
         self.assertEqual(self.post(20).status_code, 403)
         self.devices.update_device.assert_not_called()
@@ -151,7 +151,7 @@ class LowBatteryTests(unittest.TestCase):
                 json={'device_id': 'band', **payload},
                 headers={'Authorization': 'Bearer test'})
             self.assertEqual(response.status_code, 422)
-        self.authentication.get_current_user_uid.return_value = ('other', 'WRISTBAND_APP')
+        self.authentication.get_current_user_uid.return_value = 'other'
         for path, payload in [
             ('wristband-ble-status', {'connected': False}),
             ('wristband-state', {'state': 'NOT_WORN'}),

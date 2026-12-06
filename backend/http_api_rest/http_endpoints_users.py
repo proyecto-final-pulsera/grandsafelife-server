@@ -72,7 +72,7 @@ class UsersEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -89,7 +89,7 @@ class UsersEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -106,7 +106,7 @@ class UsersEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -129,7 +129,7 @@ class UsersEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -151,7 +151,7 @@ class UsersEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -167,7 +167,7 @@ class UsersEndpoints:
             authorization, _, _ = validate_request()
 
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -181,7 +181,7 @@ class UsersEndpoints:
             authorization, _, _ = validate_request()
 
             try:
-                current_uid, _ = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
             if current_uid != user_id:
@@ -201,7 +201,7 @@ class UsersEndpoints:
             authorization, body, _ = validate_request(body_model=SecondaryNotificationsConfigInput)
 
             try:
-                current_uid, _ = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
             if current_uid != user_id:

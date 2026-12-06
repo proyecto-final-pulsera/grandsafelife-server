@@ -50,7 +50,7 @@ class WristbandStateInput(WristbandInput):
 def authorize_wristband(authentication, authorization, device_id, devices, homes):
     """Verifica el token, la propiedad de la pulsera y el rol en su hogar real."""
     try:
-        current_uid, _ = authentication.get_current_user_uid(authorization)
+        current_uid = authentication.get_current_user_uid(authorization)
     except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
         return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -206,7 +206,7 @@ class DevicesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -233,7 +233,7 @@ class DevicesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -264,7 +264,7 @@ class DevicesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -287,7 +287,7 @@ class DevicesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -302,7 +302,7 @@ class DevicesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -317,7 +317,7 @@ class DevicesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -332,7 +332,7 @@ class DevicesEndpoints:
 
         def _authorize_notifications_token(authorization, device_id):
             try:
-                current_uid, _ = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -377,7 +377,7 @@ class DevicesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 

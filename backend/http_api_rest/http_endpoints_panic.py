@@ -52,7 +52,7 @@ class PanicEndpoints:
         def notify_panic():
             authorization, body, _ = validate_request(body_model=PanicInput)
             try:
-                current_uid, _ = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 

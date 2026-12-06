@@ -56,7 +56,7 @@ class HomesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -73,7 +73,7 @@ class HomesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -93,7 +93,7 @@ class HomesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
@@ -113,7 +113,7 @@ class HomesEndpoints:
 
             # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
