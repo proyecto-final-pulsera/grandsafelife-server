@@ -47,11 +47,15 @@ https://us-central1-grand-safe-band.cloudfunctions.net/api/grandsafelife/api/v1/
 | OP STATUS | BRIEF | SIGNIFICADO |
 | ---: | --- | --- |
 | 0 | `Operation completed successfully` | La operación fue atendida correctamente. |
-| 1 | `Processing request in progress` | Pedido en curso. |
-| 2 | `Processing result ready` | Clasificación disponible. |
-| 3 | `Processing request not found` | Pedido no encontrado. |
-| 4 | `Processing request failed` | Fallo de procesamiento. |
-| 5 | `Not authenticated` | Fallo de autenticación. |
+| 1 | `Fall detected` | Caída detectada. |
+| 2 | `Fall not detected` | No se detectó una caída. |
+| 3 | `Processing request failed` | Fallo de procesamiento. |
+| 4 | `Insufficient permissions` | Permisos insuficientes. |
+| 5 | `Unauthorized access` | Fallo de autenticación. |
+| 6 | `Fall detected without notification recipients` | Caída detectada sin destinatarios. |
+| 7 | `User not registered` | Usuario no registrado. |
+| 8 | `Monitors Notified` | Aviso de pánico enviado. |
+| 9 | `Panic alert without notification recipients` | Alerta de pánico sin destinatarios. |
 
 ## 3 - Convenciones generales
 
@@ -60,6 +64,9 @@ Todos los endpoints documentados requieren este header:
 ```http
 Authorization: Bearer <firebase_id_token>
 ```
+
+El token de Firebase identifica al usuario por su UID. Los permisos se evalúan
+según la operación y el hogar asociado al recurso.
 
 Las respuestas de las operaciones reportan:
 
@@ -397,7 +404,9 @@ del documento y no selecciona su ruta.
 `data` conserva todos los campos recibidos, incluidos mapas, campos adicionales
 y valores nulos; puede ser `{}`. Flutter omite `created_at` y `updated_at` porque
 el servidor genera ambas fechas actuales, tanto al crear como al reemplazar.
-La app actualiza `user.homes` por separado.
+La app incluye al creador en `members` con el rol `admin` y actualiza
+`user.homes` por separado. Si el ID ya existe, solo un administrador del hogar
+puede reemplazarlo. Un usuario sin ese rol recibe HTTP `403`.
 
 Response:
 
@@ -409,7 +418,7 @@ Flutter retorna el ID recibido.
 
 ### `PATCH /grandsafelife/api/v1/homes/{home_id}`
 
-- Descripción: actualiza parcialmente los campos editables de un hogar.
+- Descripción: actualiza parcialmente los campos editables de un hogar. Requiere rol `admin` en ese hogar. Si el hogar no existe o el usuario carece de ese rol, devuelve HTTP `403`.
 
 Body de ejemplo:
 
@@ -437,7 +446,7 @@ Los campos omitidos se conservan. Un mapa `members` reemplaza ese campo completo
 Flutter omite `updated_at`, que genera el servidor en cada actualización.
 Si se recibe `created_at` como `Timestamp`, se envía en milisegundos Unix para
 convertirlo al persistir; si se omite, se conserva. El servidor aplica
-`homes.doc(home_id).update(data)` y fallar si el documento no existe.
+`homes.doc(home_id).update(data)`.
 
 ### `DELETE /grandsafelife/api/v1/homes/{home_id}`
 
@@ -456,8 +465,9 @@ Response:
 El repositorio elimina `homes[home_id]` del mapa de hogares de cada usuario listado
 en `members`, conservando sus otros hogares. Omite usuarios que ya no existen.
 La limpieza de referencias y la eliminación del documento del hogar (incluido su
-campo `members`) se confirman en un mismo lote de Firestore. Si el hogar no existe,
-también es exitoso. No elimina subcolecciones.
+campo `members`) se confirman en un mismo lote de Firestore. La ruta exige rol
+`admin` y devuelve HTTP `403` si el hogar no existe o el usuario carece de ese
+rol. Las subcolecciones no se eliminan.
 
 ## 6 - Endpoints "Devices"
 
@@ -547,8 +557,8 @@ Body de ejemplo:
     "id": "dev_a81f23",
     "name": "Pulsera",
     "type": "pulsera",
-    "home_id": "",
-    "owner_id": "",
+    "home_id": "home_7f3a92",
+    "owner_id": "user_admin_001",
     "connection_by": "",
     "battery": 80,
     "is_active": true,
@@ -562,6 +572,12 @@ el documento. Flutter lo omite cuando el argumento es `null` o vacío; el servid
 genera entonces un ID. Los campos dentro de `data`, incluido un eventual `id`,
 son datos del documento y no seleccionan su ruta. `data` es un objeto JSON que
 conserva campos adicionales, mapas, listas y valores nulos.
+
+El usuario debe ser administrador del hogar indicado en `data.home_id`. Si el
+`device_id` ya existe, también debe administrar el hogar actual del dispositivo.
+Si no cumple esos requisitos, recibe HTTP `403`. Para registrar varias pulseras
+en un mismo hogar, cada una debe tener un `device_id` distinto. La telemetría y
+la gestión del token requieren que `owner_id` coincida con el UID autenticado.
 
 El servidor genera `created_at` y `updated_at` al crear y al reemplazar.
 Flutter omite esas dos fechas del request.
@@ -600,11 +616,11 @@ No se restringe a una selección de campos del modelo Flutter. Los valores de
 `created_at` que sean `Timestamp` se transportan como milisegundos Unix.
 Flutter omite `updated_at`, que genera el servidor en cada actualización.
 
-El servidor aplica `update(data)`: conservar campos omitidos,
-reemplazar los mapas enviados completos y actualizar solamente el campo indicado
-cuando se use una ruta con puntos; fallar si el documento no existe. No regenerar
-`created_at` automáticamente. Para asociar, la app envía hogar y propietario;
-para liberar, ambos son strings vacíos. 
+El servidor conserva los campos omitidos y reemplaza los mapas completos que
+se envían. El usuario debe administrar el hogar actual del dispositivo y, si
+cambia `home_id`, también el hogar de destino. Un dispositivo inexistente, un
+destino vacío o una solicitud sin el rol requerido devuelve HTTP `403`.
+El cambio de hogar se expresa mediante el campo completo `home_id`.
 
 ### `DELETE /grandsafelife/api/v1/devices/{device_id}`
 
@@ -618,14 +634,15 @@ Response:
 {"op_status": 0, "brief": "Operation completed successfully"}
 ```
 
-El contrato elimina el documento y también acepta que ya no exista. No implica
-borrar subcolecciones ni otros documentos. Flutter retorna `void`.
+Requiere rol `admin` en el hogar registrado en el dispositivo. Si el dispositivo
+no existe o el usuario carece de ese rol, devuelve HTTP `403`. El borrado se
+limita al documento del dispositivo. Flutter retorna `void`.
 
 ### `POST` y `DELETE /grandsafelife/api/v1/devices/{device_id}/notifications_token`
 
 - `POST` registra o reemplaza el token con el cuerpo `{"token": "<token>"}`.
 - `DELETE` elimina el campo `notifications_token` y se envía sin cuerpo.
-- Ambos requieren el Bearer token del propietario. Devuelven `200` al completar la operación, `401` si falla la autenticación, `403` si el usuario no es el propietario y `404` si el dispositivo no existe.
+- Ambas rutas exigen que el usuario autenticado sea dueño del dispositivo y administrador de su hogar. Devuelven `200` al completar la operación, `401` si falla la autenticación, `403` si falta alguno de esos permisos y `404` si el dispositivo no existe.
 
 ### `GET /grandsafelife/api/v1/users/{owner_id}/devices`
 
@@ -727,7 +744,7 @@ Los hubs se incluyen, como en la consulta original de Firestore. Si el hogar no 
 
 ### `GET /grandsafelife/api/v1/devices/{device_id}/location`
 
-- Descripción: recupera la última ubicación GPS reportada por el dispositivo.
+- Descripción: recupera la última ubicación GPS reportada por el dispositivo. Está disponible para los miembros de su hogar, incluidos los observadores. Devuelve HTTP `403` si el dispositivo no tiene un hogar válido o el usuario no pertenece a él.
 - Body: no aplica.
 
 Response:
@@ -800,6 +817,11 @@ para distinguir meses se comparan año y mes usando la misma zona horaria.
 Un documento inexistente devuelve `resp: {}`.
 
 ## 8 - Endpoints "Alarms"
+
+Tanto el `GET` como el `PUT` están disponibles para los miembros del hogar del
+dispositivo, incluidos los observadores. Si el dispositivo no tiene un hogar
+válido o el usuario no pertenece a él, devuelven HTTP `403`. El `PUT` envía los
+avisos de altas, cambios y bajas al token FCM registrado en ese dispositivo.
 
 Las alarmas se representan como un objeto cuyas claves son sus IDs.
 `created_at` y `updated_at` son enteros en milisegundos Unix.
@@ -890,16 +912,15 @@ entre `0` y `1439` minutos.
 ### `POST /grandsafelife/api/v1/fall-detection`
 
 Procesa un evento con el modelo de detección de caídas y, si detecta una caída,
-notifica a los monitores del hogar. Requiere Bearer válido, rol `admin` en el
-hogar y `Content-Type: application/json`.
+notifica a los miembros del hogar con token registrado. Requiere
+`Content-Type: application/json` y un Bearer válido del usuario que sea dueño
+de la pulsera y administrador de su hogar registrado.
 
 Body (arrays abreviados; enviar todas las muestras en un único request):
 
 ```json
 {
-  "home_id": "home_id_001",
   "deviceUID": "pulsera01",
-  "name": "Pulsera Abuelo",
   "coords": {"lat": -34.6037, "long": -58.3816},
   "header": {
     "fs_acel": 50,
@@ -908,22 +929,24 @@ Body (arrays abreviados; enviar todas las muestras en un único request):
   },
   "timeseries": {
     "accelerometer": {
-      "data_acel_x": [815, ..., 954],
-      "data_acel_y": [-2457, ...,  23],
-      "data_acel_z": [3444, ...,  4031]
+      "data_acel_x": [815, 954],
+      "data_acel_y": [-2457, 23],
+      "data_acel_z": [3444, 4031]
     },
     "altitud": {
       "temp": 27.35,
-      "press": [1009.5696, ..., 1009.5696]
+      "press": [1009.5696, 1009.5696]
     }
   }
 }
 ```
 
-- `home_id`, `deviceUID`, `name`: datos del dispositivo vinculado.
-- `coords`: ubicación del evento.
+- `deviceUID`: ID del dispositivo registrado. El servidor usa su hogar para validar el rol y elegir destinatarios. Para el aviso usa el nombre guardado o, si está vacío, el ID.
+- `coords`: ubicación del evento, enviada por la app como `lat` y `long` numéricos.
 - `header`: frecuencias de muestreo y rango dinámico del acelerómetro.
 - `timeseries`: tres ejes de aceleración de igual longitud, temperatura escalar y muestras de presión.
+
+Compatibilidad con versiones anteriores. Si la app envía `home_id` o `name`, el servidor ignora esos campos.
 
 Respuesta HTTP 200:
 
@@ -950,21 +973,24 @@ Errores HTTP:
 
 ### `POST /grandsafelife/api/v1/panic`
 
-Notifica a los monitores del hogar que la persona monitoreada necesita ayuda. Requiere Bearer válido, rol `admin` en el
-hogar y `Content-Type: application/json`.
+Notifica a los miembros del hogar con token registrado que la persona
+monitoreada necesita ayuda. Requiere `Content-Type: application/json` y un
+Bearer válido del usuario que sea dueño de la pulsera y administrador de su
+hogar registrado.
 
 Body:
 
 ```json
 {
-  "home_id": "home_id_001",
   "deviceUID": "pulsera01",
-  "name": "Pulsera Abuelo",
   "coords": {"lat": -34.6037, "long": -58.3816}
 }
 ```
 
-- `home_id`, `deviceUID`, `name`: datos del dispositivo vinculado.
+- `deviceUID`: ID del dispositivo registrado. El servidor usa su hogar para validar el rol y elegir destinatarios. Para el aviso usa el nombre guardado o, si está vacío, el ID.
+- `coords`: ubicación del evento, enviada por la app como `lat` y `long` numéricos.
+
+Compatibilidad con versiones anteriores. Si la app envía `home_id` o `name`, el servidor ignora esos campos.
 
 Respuesta HTTP 200:
 
@@ -977,6 +1003,7 @@ Respuesta HTTP 200:
 ```
 
 Resultados:
+- `8` aviso enviado.
 - `9` alerta de pánico sin destinatarios de notificación.
 
 Errores HTTP:
