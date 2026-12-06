@@ -58,7 +58,7 @@ def create_http_app(db, fall_detector, notifier_mng=None):
     homes = HomesRepository(db)
     app.register_blueprint(DevicesEndpoints(devices, homes, UsersRepository(db), notifier_mng).blueprint)
     app.register_blueprint(DevicesStatsEndpoints(DevicesStatsRepository(db), devices, homes).blueprint)
-    app.register_blueprint(AlarmsEndpoints(AlarmsRepository(db), devices, notifier_mng).blueprint)
+    app.register_blueprint(AlarmsEndpoints(AlarmsRepository(db), devices, homes, notifier_mng).blueprint)
 
     # Deshabilitar HEAD: consulta los encabezados del recurso sin devolver body.
     for rule in app.url_map.iter_rules():

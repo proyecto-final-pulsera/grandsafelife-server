@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from ..authentication.authentication import Authentication
 from ..notifications import NOTIFICATION_ADD, NOTIFICATION_DELETE, NOTIFICATION_UPDATE
-from .api_op_codes import API_OP_OK, API_OP_UNAUTHORIZED, build_api_response
+from .api_op_codes import API_OP_FORBIDDEN, API_OP_OK, API_OP_UNAUTHORIZED, build_api_response
 from .http_validation import validate_request
 
 
@@ -32,20 +32,28 @@ class AlarmMapInput(RootModel[dict[str, AlarmInput]]):
     """Representación completa de alarmas indexadas por su ID."""
 
 
-#==========================
-#Endpoints
-#==========================
-
 class AlarmsEndpoints:
     """Agrupa las rutas de alarmas e inyecta su procesador HTTP."""
 
-    def __init__(self, repository, devices_repository, notifier_mng=None):
+    def __init__(self, repository, devices_repository, homes_repository, notifier_mng=None):
         self.repository = repository
         self._devices = devices_repository
+        self._homes = homes_repository
         self._notifier = notifier_mng
         self.authentication = Authentication()
-        self.blueprint = Blueprint("alarms", __name__, url_prefix="/grandsafelife/api/v1/devices/<device_id>/alarms",)
+        self.blueprint = Blueprint(
+            "alarms", __name__, url_prefix="/grandsafelife/api/v1/devices/<device_id>/alarms",
+        )
         self._register_routes()
+    #==========================
+    #Helpers
+    #==========================
+
+    def _is_device_home_member(self, device_id, current_uid):
+        device = self._devices.get_device_by_id(device_id)
+        home_id = (device or {}).get("home_id")
+        home = self._homes.get_home_by_id(home_id) if home_id else None
+        return current_uid in ((home or {}).get("members") or {})
 
     def _notify_alarm_changes(self, device_id, previous, current):
         if self._notifier is None:
@@ -80,40 +88,41 @@ class AlarmsEndpoints:
             except (exceptions.FirebaseError, ValueError):
                 current_app.logger.exception("Could not send alarm action %s for %s", action, device_id)
 
+    #==========================
+    #Endpoints
+    #==========================
+
     def _register_routes(self):
         """Registra las operaciones HTTP disponibles para alarmas."""
 
         @self.blueprint.get("")
         def get_alarms_by_device_id(device_id):
-            # Validación de formato.
             authorization, _, _ = validate_request()
 
-            # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid, _ = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
+            if not self._is_device_home_member(device_id, current_uid):
+                return build_api_response(API_OP_FORBIDDEN), 403
 
-
-            # Procesamiento del request con los datos listos para ejecutar la acción.
             alarms = self.repository.get_alarms_by_device_id(device_id)
             return build_api_response(API_OP_OK, alarms)
 
         @self.blueprint.put("")
         def set_alarms_by_device_id(device_id):
-            # Validación de formato.
             authorization, body, _ = validate_request(body_model=AlarmMapInput)
 
-            # Autenticación antes de ejecutar el process.
             try:
-                current_uid, app_type = self.authentication.get_current_user_uid(authorization)
+                current_uid, _ = self.authentication.get_current_user_uid(authorization)
             except (ValueError, auth.InvalidIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError):
                 return build_api_response(API_OP_UNAUTHORIZED), 401
 
             print(f"[AUTH SERVER] uid={current_uid}", flush=True)
-
+            if not self._is_device_home_member(device_id, current_uid):
+                return build_api_response(API_OP_FORBIDDEN), 403
 
             alarms = body.model_dump(exclude_unset=True)
             previous = self.repository.set_alarms_by_device_id(device_id, alarms)
