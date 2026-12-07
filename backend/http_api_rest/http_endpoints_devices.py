@@ -134,7 +134,7 @@ class DevicesEndpoints:
                 tokens.append(token)
         return list(dict.fromkeys(tokens))
 
-    def _process_secondary_notification(self, device_id, operation):
+    def _process_secondary_notification(self, device_id, operation, *, threshold=None):
         """Envía el aviso secundario a los miembros del hogar real del dispositivo."""
         if self.notifier_mng is None or self.users is None:
             return
@@ -150,6 +150,7 @@ class DevicesEndpoints:
             }[operation]
             send_notification(
                 tokens, home_id, device_id, device.get("name") or device_id,
+                **({"threshold": threshold} if operation == "battery" else {}),
             )
     #==========================
     # Helper permisos
@@ -173,9 +174,9 @@ class DevicesEndpoints:
         if error is not None:
             return error
         if operation == "battery":
-            self.repository.update_device(body.device_id, {"battery": body.level})
-            if body.level <= 30:
-                self._process_secondary_notification(body.device_id, operation)
+            threshold = self.repository.update_battery(body.device_id, body.level)
+            if threshold is not None:
+                self._process_secondary_notification(body.device_id, operation, threshold=threshold)
         elif operation == "app_keep_alive":
             self.repository.update_device(body.device_id, {
                 "app_keep_alive": firestore.SERVER_TIMESTAMP,

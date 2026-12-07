@@ -7,6 +7,7 @@ from ..database import get_firestore_client
 
 
 APP_KEEP_ALIVE_TIMEOUT = timedelta(minutes=15)
+LOW_BATTERY_THRESHOLDS = (30, 20, 10)
 
 
 class DevicesRepository:
@@ -83,6 +84,41 @@ class DevicesRepository:
             self.db.collection('devices').document(device_id).update(data)
         except Exception as error:
             raise RuntimeError(f'Error updating device: {error}') from error
+
+    def update_battery(self, device_id, level):
+        """Guarda el nivel y consume los umbrales de aviso de forma atómica.
+
+        Cada umbral se rearma únicamente por encima de su valor + 2.
+        Si se cruzan varios juntos, se devuelve solo el más crítico.
+        """
+        document = self.db.collection('devices').document(device_id)
+
+        @firestore.transactional
+        def update(transaction):
+            snapshot = document.get(transaction=transaction)
+            if not snapshot.exists:
+                raise NotFound(f'Device {device_id} does not exist')
+            device = snapshot.to_dict()
+            notified = device.get('battery_notified_thresholds') or {}
+            next_notified = {}
+            crossed = []
+            for threshold in LOW_BATTERY_THRESHOLDS:
+                key = str(threshold)
+                was_notified = notified.get(key, False)
+                if level > threshold + 2:
+                    was_notified = False
+                if level <= threshold and not was_notified:
+                    crossed.append(threshold)
+                    was_notified = True
+                next_notified[key] = was_notified
+            transaction.update(document, {
+                'battery': level,
+                'battery_notified_thresholds': next_notified,
+                'updated_at': firestore.SERVER_TIMESTAMP,
+            })
+            return min(crossed) if crossed else None
+
+        return update(self.db.transaction())
 
     def delete_device(self, device_id):
         try:

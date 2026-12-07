@@ -44,9 +44,12 @@ Con la app abierta, recibir mediante `FirebaseMessaging.onMessage.listen(...)` y
 
 ## Batería baja desde el servidor
 
-`POST /grandsafelife/api/v1/wristband-battery` guarda el nivel recibido y, si es
-menor o igual a 30, envía un push a los tokens de los miembros del hogar de la
-pulsera, siguiendo los destinatarios de pánico. Se omiten tokens vacíos y duplicados.
+`POST /grandsafelife/api/v1/wristband-battery` guarda el nivel recibido y envía
+un push al alcanzar o bajar de 30%, 20% y 10%, una vez por umbral. Cada aviso se
+habilita nuevamente solo al superar 32%, 22% y 12%, respectivamente; alcanzar
+exactamente esos niveles de recarga no lo habilita. Los avisos se envían a los
+tokens de los miembros del hogar de la pulsera, siguiendo los destinatarios de
+pánico. Se omiten tokens vacíos y duplicados.
 El hogar y el nombre se obtienen del dispositivo guardado en el servidor.
 El helper común de destinatarios lee `secondary_notifications_config` de cada
 usuario: omite quienes tengan `battery: false` para batería baja, `ble: false`
@@ -57,8 +60,15 @@ y los tokens se deduplican después de aplicar las preferencias.
 El mensaje incluye `notification` con título `Batería {name} baja`, prioridad
 Android `normal` y estos campos en `data`: `type: low_battery`, `home_id`,
 `deviceUID` y `name`. No requiere coordenadas ni usa el aviso de emergencia.
-Se evalúa cada reporte: varios reportes con nivel de 30 o menos generan varios
-avisos. Sin destinatarios se conserva el nivel y se responde OK.
+El cuerpo indica el umbral alcanzado: `La batería de {name} está al {threshold}%
+o menos. Recargá la pulsera.` Si un reporte salta varios umbrales, se consume
+cada uno y se envía un único aviso, el más crítico. El primer reporte sin estado
+previo aplica la misma regla. El mapa `battery_notified_thresholds` del dispositivo
+persiste los umbrales consumidos junto al nivel en una transacción de Firestore,
+para evitar duplicados entre solicitudes concurrentes y reinicios del servidor.
+Sin destinatarios se conserva el nivel, se consumen los umbrales y se responde OK.
+El envío FCM ocurre después de la transacción; si falla, el umbral queda consumido
+y no se reintenta automáticamente.
 
 ## BLE desconectado y pulsera quitada
 
