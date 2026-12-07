@@ -1,1025 +1,748 @@
 # Documentación API REST
 
-La API está alojada en Firebase Cloud Functions, en la función `api`.
-URL base a la que se agregan las rutas completas de este documento:
+Base del servidor:
 
 ```text
 https://us-central1-grand-safe-band.cloudfunctions.net/api
 ```
-
-Por ejemplo, `GET /grandsafelife/api/v1/users/user_001` se invoca en:
-
-```text
-https://us-central1-grand-safe-band.cloudfunctions.net/api/grandsafelife/api/v1/users/user_001
-```
-
 ## 1 - Listado de endpoints
 
-| CONJUNTO | MÉTODO | URL | DESCRIPCIÓN | App consumidora | Function |
-| --- | --- | --- | --- | --- | --- |
-| Users | GET | `/grandsafelife/api/v1/users/{user_id}` | Recupera el perfil completo de un usuario por UID. | Monitores | getUserByID |
-| Users | GET | `/grandsafelife/api/v1/users/by-email?email={email}` | Recupera el perfil completo de un usuario por email. | Monitores | getUserByEmail |
-| Users | POST | `/grandsafelife/api/v1/users` | Crea o reemplaza el documento de un usuario. | Monitores | createUser |
-| Users | PATCH | `/grandsafelife/api/v1/users/{user_id}` | Actualiza el perfil y los hogares del usuario afectado. | Monitores | updateUser |
-| Users | POST | `/grandsafelife/api/v1/users/{user_id}/notifications_token` | Guarda el token de notificaciones del usuario. | Monitores | setNotificationsToken |
-| Users | DELETE | `/grandsafelife/api/v1/users/{user_id}/notifications_token` | Elimina el token de notificaciones del usuario. | Monitores | deleteNotificationsToken |
-| Homes | GET | `/grandsafelife/api/v1/homes/{home_id}` | Recupera un hogar accesible por ID. | Monitores | getHomeByID |
-| Homes | POST | `/grandsafelife/api/v1/homes` | Crea o reemplaza un documento de hogar. | Monitores | createHome |
-| Homes | PATCH | `/grandsafelife/api/v1/homes/{home_id}` | Actualiza parcialmente un hogar. | Monitores | updateHome |
-| Homes | DELETE | `/grandsafelife/api/v1/homes/{home_id}` | Elimina el hogar indicado. | Monitores | deleteHome |
-| Homes | DELETE | `/grandsafelife/api/v1/homes/{home_id}/members/{user_id}` | Quita a un observador del hogar y elimina su referencia de usuario. | Monitores | removeHomeMember |
-| Devices | GET | `/grandsafelife/api/v1/devices/{device_id}` | Recupera un dispositivo accesible por ID. | Monitores | getDeviceByID |
-| Devices | POST | `/grandsafelife/api/v1/devices` | Crea o reemplaza un documento de dispositivo. | Anciano | createDevice |
-| Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}/name` | Cambia el nombre del dispositivo. | Monitores | updateDeviceName |
-| Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}/location` | Guarda o borra la ubicación de la pulsera. | Anciano | updateDeviceLocation / clearDeviceLocation |
-| Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}` | Elimina el documento del dispositivo. | Monitores / Anciano | deleteDevice |
-| Devices | POST | `/grandsafelife/api/v1/devices/{device_id}/notifications_token` | Registra o reemplaza el token de notificaciones. | Anciano | set_notifications_token |
-| Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}/notifications_token` | Elimina el token de notificaciones. | Anciano | delete_notifications_token |
-| Devices | GET | `/grandsafelife/api/v1/users/{owner_id}/devices` | Recupera dispositivos por administrador propietario. | Monitores | queryDevicesByOwner |
-| Devices | GET | `/grandsafelife/api/v1/homes/{home_id}/devices` | Recupera dispositivos asociados a un hogar. | Monitores | queryDevicesByHome |
-| Devices | GET | `/grandsafelife/api/v1/devices/{device_id}/location` | Recupera la última ubicación de un dispositivo. | Monitores | getLocationByDevice |
-| Devices Stats | GET | `/grandsafelife/api/v1/devices/{device_id}/stats` | Recupera el resumen de métricas. | Monitores | getDeviceStats |
-| Alarms | GET | `/grandsafelife/api/v1/devices/{device_id}/alarms` | Recupera las alarmas de un dispositivo. | Monitores | getAlarmsByDeviceId |
-| Alarms | PUT | `/grandsafelife/api/v1/devices/{device_id}/alarms` | Reemplaza la configuración completa de alarmas. | Monitores | setAlarmsByDeviceId |
-| Fall detection | POST | `/grandsafelife/api/v1/fall-detection` | Procesa y devuelve la clasificación. | Anciano | - |
-| Panic Button | POST | `/grandsafelife/api/v1/panic` | Envia notificaciones a monitores de que necesita ayuda. | Anciano | - |
+| CONJUNTO | MÉTODO | URL | DESCRIPCIÓN |
+| --- | --- | --- | --- |
+| Users | GET | `/grandsafelife/api/v1/users/{user_id}` | Consulta un usuario por UID. |
+| Users | GET | `/grandsafelife/api/v1/users/by-email?email={email}` | Consulta un usuario por email. |
+| Users | POST | `/grandsafelife/api/v1/users` | Crea o reemplaza un usuario. |
+| Users | PATCH | `/grandsafelife/api/v1/users/{user_id}` | Actualiza un usuario. |
+| Users | POST | `/grandsafelife/api/v1/users/{user_id}/notifications_token` | Guarda el token FCM del usuario. |
+| Users | DELETE | `/grandsafelife/api/v1/users/{user_id}/notifications_token` | Elimina el token FCM del usuario. |
+| Users | GET | `/grandsafelife/api/v1/users/{user_id}/secondary_notifications_config` | Consulta las preferencias de avisos secundarios. |
+| Users | POST | `/grandsafelife/api/v1/users/{user_id}/secondary_notifications_config` | Guarda las preferencias de avisos secundarios. |
+| Homes | GET | `/grandsafelife/api/v1/homes/{home_id}` | Consulta un hogar. |
+| Homes | POST | `/grandsafelife/api/v1/homes` | Crea o reemplaza un hogar. |
+| Homes | PATCH | `/grandsafelife/api/v1/homes/{home_id}` | Actualiza un hogar; la app de monitores lo usa para enviar invitaciones. |
+| Homes | DELETE | `/grandsafelife/api/v1/homes/{home_id}` | Elimina un hogar. |
+| Homes | POST | `/grandsafelife/api/v1/homes/{home_id}/invitation/accept` | Acepta una invitación al hogar. |
+| Homes | DELETE | `/grandsafelife/api/v1/homes/{home_id}/members/{user_id}` | Quita un miembro del hogar. |
+| Devices | GET | `/grandsafelife/api/v1/devices/{device_id}` | Consulta un dispositivo. |
+| Devices | POST | `/grandsafelife/api/v1/devices` | Crea o reemplaza un dispositivo. |
+| Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}/name` | Cambia el nombre del dispositivo. |
+| Devices | PATCH | `/grandsafelife/api/v1/devices/{device_id}/location` | Guarda o borra su ubicación. |
+| Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}` | Elimina un dispositivo. |
+| Devices | POST | `/grandsafelife/api/v1/devices/{device_id}/notifications_token` | Guarda el token FCM del dispositivo. |
+| Devices | DELETE | `/grandsafelife/api/v1/devices/{device_id}/notifications_token` | Elimina el token FCM del dispositivo. |
+| Devices | GET | `/grandsafelife/api/v1/users/{owner_id}/devices` | Lista dispositivos por propietario. |
+| Devices | GET | `/grandsafelife/api/v1/homes/{home_id}/devices` | Lista dispositivos por hogar. |
+| Devices | GET | `/grandsafelife/api/v1/devices/{device_id}/location` | Consulta la ubicación del dispositivo. |
+| Devices | POST | `/grandsafelife/api/v1/wristband-app-keep-alive` | Registra actividad de la app de la pulsera. |
+| Devices | POST | `/grandsafelife/api/v1/wristband-ble-status` | Informa el estado de la conexión BLE. |
+| Devices | POST | `/grandsafelife/api/v1/wristband-battery` | Informa el nivel de batería. |
+| Devices | POST | `/grandsafelife/api/v1/wristband-state` | Informa si la pulsera está puesta. |
+| Devices Stats | GET | `/grandsafelife/api/v1/devices/{device_id}/stats` | Consulta el resumen de métricas. |
+| Devices Stats | POST | `/grandsafelife/api/v1/wristband-add-daily-steps` | Suma pasos al total diario. |
+| Alarms | GET | `/grandsafelife/api/v1/devices/{device_id}/alarms` | Consulta las alarmas. |
+| Alarms | PUT | `/grandsafelife/api/v1/devices/{device_id}/alarms` | Reemplaza todas las alarmas. |
+| Fall detection | POST | `/grandsafelife/api/v1/fall-detection` | Clasifica un evento y avisa si hay caída. |
+| Panic Button | POST | `/grandsafelife/api/v1/panic` | Envía una alerta de pánico. |
 
-## 2 - Tabla de códigos de operación
+## 2 - Convenciones y respuestas comunes
 
-| OP STATUS | BRIEF | SIGNIFICADO |
-| ---: | --- | --- |
-| 0 | `Operation completed successfully` | La operación fue atendida correctamente. |
-| 1 | `Fall detected` | Caída detectada. |
-| 2 | `Fall not detected` | No se detectó una caída. |
-| 3 | `Processing request failed` | Fallo de procesamiento. |
-| 4 | `Insufficient permissions` | Permisos insuficientes. |
-| 5 | `Unauthorized access` | Fallo de autenticación. |
-| 6 | `Fall detected without notification recipients` | Caída detectada sin destinatarios. |
-| 7 | `User not registered` | Usuario no registrado. |
-| 8 | `Monitors Notified` | Aviso de pánico enviado. |
-| 9 | `Panic alert without notification recipients` | Alerta de pánico sin destinatarios. |
-| 10 | `Device link lost` | Se perdió el vínculo de la pulsera (`DEVICE_LINK_LOST`). |
-
-## 3 - Convenciones generales
-
-Todos los endpoints documentados requieren este header:
+Todos los endpoints requieren:
 
 ```http
 Authorization: Bearer <firebase_id_token>
 ```
 
-El token de Firebase identifica al usuario por su UID. Los permisos se evalúan
-según la operación y el hogar asociado al recurso.
-
-Las respuestas de las operaciones reportan:
-
-- `op_status`
-- `brief`
-- `resp` (cuando corresponde)
-
-La capa HTTP valida los bodies, parámetros y headers según las reglas de cada endpoint, utilizando Pydantic para los modelos.  Si un request no cumple esas reglas, responde con HTTP `422 Unprocessable Entity` y una lista de errores en `detail`, sin ejecutar la operación.
-
-### Redirecciones
-
-Las rutas se invocan sin barra final. Si se agrega una barra y existe la ruta sin ella, la API responde con `307 Temporary Redirect`, cuerpo vacío y el encabezado `Location` con la URL de destino, conservando el query string.
-
-El cliente debe seguir `Location` conservando el método HTTP y el body original; no debe intentar interpretar la respuesta 307 como JSON. Para la misma API, debe conservar también el encabezado `Authorization`. Si la biblioteca HTTP no sigue redirecciones automáticamente, hay que habilitarlo o repetir la petición en la URL indicada. Usar directamente las rutas sin barra final evita este paso.
-
-En el despliegue, el alojamiento puede agregar `Content-Type: text/html` a esa respuesta vacía; no significa que haya un documento HTML que procesar.
-
-## 4 - Endpoints "Users"
-
-### `GET /grandsafelife/api/v1/users/{user_id}`
-
-- Descripción: recupera el perfil completo del usuario identificado por `user_id`, incluidos sus hogares y roles.
-- Parámetro: `user_id` es el UID del usuario consultado.
-- Body: no aplica.
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "id": "user_002",
-    "name": "María Gómez",
-    "notifications_token": "<token>",
-    "email": "maria.gomez@example.com",
-    "avatar": "https://example.com/avatars/user_002.png",
-    "created_at": 1783700000000,
-    "updated_at": 1783882718000,
-    "homes": {
-      "home_id_001": {
-        "home_name": "Residencia Principal",
-        "role": "admin"
-      },
-      "home_id_002": {
-        "home_name": "Casa de Campo",
-        "role": "pending"
-      }
-    }
-  }
-}
-```
-
-`id` coincide con el `user_id` solicitado. `created_at` y `updated_at` son
-enteros en milisegundos desde Unix epoch. `avatar` puede ser `null`.
-`homes` es un objeto indexado por ID de hogar; si el usuario no tiene hogares,
-se devuelve `{}`. Si el usuario no existe, `resp` es `null`.
-
-### `GET /grandsafelife/api/v1/users/by-email?email={email}`
-
-- Descripción: recupera el perfil completo del usuario identificado por `email`, incluidos sus hogares y roles.
-- Parámetro: `email` se envía como query parameter.
-- Body: no aplica.
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "id": "user_002",
-    "name": "María Gómez",
-    "email": "maria.gomez@example.com",
-    "avatar": "https://example.com/avatars/user_002.png",
-    "created_at": 1783700000000,
-    "updated_at": 1783882718000,
-    "homes": {
-      "home_id_001": {
-        "home_name": "Residencia Principal",
-        "role": "admin"
-      },
-      "home_id_002": {
-        "home_name": "Casa de Campo",
-        "role": "pending"
-      }
-    }
-  }
-}
-```
-
-`id` es el UID del usuario encontrado; `email` coincide con el email consultado. `created_at` y `updated_at` son
-enteros en milisegundos desde Unix epoch. `avatar` puede ser `null`.
-`homes` es un objeto indexado por ID de hogar; si el usuario no tiene hogares,
-se devuelve `{}`. Si no se encuentra el usuario, `resp` es `null`.
-
-### `POST /grandsafelife/api/v1/users`
-
-- Descripción: crea un documento de usuario o reemplaza por completo el del ID indicado.
-- Function: `createUser(data, id: ...)`.
-- El servidor agrega `secondary_notifications_config` con `battery`, `worn` y
-  `ble` en `true` a los datos enviados al repositorio al crear el usuario.
-
-Body:
-
-```json
-{
-  "user_id": "firebase_uid_001",
-  "data": {
-    "id": "firebase_uid_001",
-    "name": "Juan Pérez",
-    "email": "juan.perez@example.com",
-    "avatar": null,
-    "homes": {
-      "home_id_001": {"home_name": "Casa", "role": "admin"}
-    }
-  }
-}
-```
-
-`user_id` corresponde al argumento opcional `id` del datasource. Con un ID no
-vacío, el servidor crea o reemplaza ese documento completo (`set`, sin
-merge). Si no se indica, crea un documento con ID generado (`add`).
-Flutter omite `user_id` si su argumento es `null` o vacío. El Bearer identifica
-al solicitante para validar permisos; no sustituye al ID solicitado.
-
-`data` contiene todos los campos recibidos por el datasource, incluidos `homes`,
-campos adicionales y valores nulos. Un `id` o `user_id` dentro de `data` es un
-campo del documento, no el selector de su ruta. No se inicializa `homes` vacío
-si el cliente envía otro valor. El objeto `data` puede estar vacío.
-
-Flutter omite `created_at` y `updated_at`: el servidor genera ambas fechas
-actuales al crear y al reemplazar, sobrescribiendo cualquier valor previo.
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {"user_id": "firebase_uid_001"}
-}
-```
-
-Flutter retorna el string `resp.user_id`.
-
-### `PATCH /grandsafelife/api/v1/users/{user_id}`
-
-- Descripción: actualiza parcialmente el perfil y los hogares del usuario identificado por `user_id`.
-- Parámetro: `user_id` es el UID del usuario cuyo perfil se modifica. Puede ser el usuario de la sesión o un tercero, por ejemplo el invitado al agregarlo a un hogar o el miembro al desvincularlo.
-- El token Bearer identifica a quien realiza la solicitud; `user_id` identifica a quien recibe el cambio. Ambos pueden ser distintos.
-- Cada request modifica un solo usuario. `homes` contiene los hogares de ese usuario, no una lista de usuarios invitados. La eliminación global de un hogar también limpia estas referencias desde el repositorio de hogares.
-
-Body de ejemplo:
-
-```json
-{
-  "name": "Juan P. Pérez",
-  "avatar": null,
-  "homes": {
-    "home_id_001": {"home_name": "Residencia Principal", "role": "admin"}
-  }
-}
-```
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully"
-}
-```
-
-El body contiene todos los campos recibidos por `updateUser`, incluidos `id`,
-campos adicionales, mapas, listas y valores `null`. No se limita a los campos
-del perfil. `id` dentro del body es un dato del documento: el usuario destino
-se determina exclusivamente por la ruta.
-
-Los campos omitidos se conservan. `homes` reemplaza el mapa completo y `{}` lo
-vacía; `homes.home_id_001.role` actualiza solamente esa ruta. Un valor `null`
-se guarda como tal, no elimina el campo. El servidor aplica `update`
-al documento existente y devolver un error si no existe.
-
-Flutter omite `updated_at`, que el servidor genera en cada actualización.
-`created_at` se conserva si no se envía; si viene como `Timestamp`, Flutter lo
-envía en milisegundos Unix y el servidor lo convierte al guardar la fecha.
-No se regenera automáticamente la fecha de creación.
-
-### `POST /grandsafelife/api/v1/users/{user_id}/notifications_token`
-
-- Descripción: agrega o reemplaza únicamente `notifications_token` en `users/{user_id}`.
-- Parámetro: `user_id` es el UID del usuario cuyo token se guarda.
-- Header: `Authorization: Bearer <firebase_id_token>`.
-- La autenticación es obligatoria.
-
-Body:
-
-```json
-{
-  "token": "token_de_notificaciones_del_dispositivo"
-}
-```
-
-`token` es un string obligatorio, no vacío ni compuesto únicamente por espacios.
-Se guarda exactamente como se recibe. No se admiten campos adicionales ni `null`.
-
-- Un body inválido devuelve HTTP `422`
-- una autenticación inválida devuelve HTTP `401`.
-
-Response (HTTP `200`):
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully"
-}
-```
-
-El documento debe existir: se utiliza `update`, sin crear usuarios nuevos.
-Los demás campos, incluido `updated_at`, se conservan. Cada llamada reemplaza
-el token anterior; este campo almacena un solo token por usuario.
-
-### `DELETE /grandsafelife/api/v1/users/{user_id}/notifications_token`
-
-- Descripción: elimina directamente el campo `notifications_token` de `users/{user_id}`.
-- Parámetro: `user_id` es el UID del usuario cuyo token se desregistra.
-- Header: `Authorization: Bearer <firebase_id_token>`.
-- Body: no aplica. No se envía ni se compara el token anterior.
-- La autenticación es obligatoria.
-
-Los demás campos, incluido `updated_at`, se conservan. El documento del usuario debe existir; si el campo ya no existe, la operación devuelve igualmente éxito.
-Una autenticación inválida devuelve HTTP `401`.
-
-Response (HTTP `200`):
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully"
-}
-```
-
-### `GET` y `POST /grandsafelife/api/v1/users/{user_id}/secondary_notifications_config`
-
-- Header: `Authorization: Bearer <firebase_id_token>`.
-- Solo permite el propio UID autenticado: token inválido devuelve `401` y otro UID devuelve `403`.
-- Guarda las preferencias como mapa `secondary_notifications_config` en `users/{user_id}`.
-- `GET` no recibe body y lee la configuración guardada mediante `get_user_by_id`.
-  Los campos ausentes se consideran habilitados, sin escribir valores durante la consulta.
-- `POST` exige los tres booleanos JSON, rechaza campos adicionales y devuelve el JSON validado.
-  Usa `update_user` para guardar únicamente ese mapa; el repositorio actualiza también `updated_at`.
-  Un formato inválido devuelve `422`. Un GET posterior devuelve los valores guardados.
-- Si el usuario no existe, ambos devuelven `404` con `op_status: 7`.
-- Al enviar un aviso secundario se consulta este mapa para cada miembro del hogar:
-  batería baja usa `battery`, BLE desconectado usa `ble` y pulsera quitada usa `worn`.
-  Un valor `false` excluye al destinatario de ese tipo de aviso; los campos ausentes
-  se consideran habilitados. Estas preferencias no afectan a pánico ni detección de caídas.
-
-Body de ejemplo para POST:
-
-```json
-{"battery": true, "worn": false, "ble": true}
-```
-
-Response de POST (HTTP `200`):
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {"battery": true, "worn": false, "ble": true}
-}
-```
-
-## 5 - Endpoints "Homes"
-
-### `GET /grandsafelife/api/v1/homes/{home_id}`
-
-- Descripción: recupera el hogar si el usuario autenticado posee acceso.
-- Body: no aplica.
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "name": "Residencia Principal",
-    "created_at": 1783882718000,
-    "updated_at": 1783882718000,
-    "members": {
-      "user_id_001": {
-        "email": "juan.perez@example.com",
-        "role": "admin"
-      },
-      "user_id_002": {
-        "email": "maria.gomez@example.com",
-        "role": "observer"
-      }
-    }
-  }
-}
-```
-
-`created_at` y `updated_at` son enteros en milisegundos Unix. Flutter los convierte
-a `Timestamp` conservando su valor y agrega `id` desde la ruta. Si el hogar no existe, `resp` es `null`. Los UID de
-`members` identifican a los integrantes del hogar; los del ejemplo son ficticios.
-
-### `POST /grandsafelife/api/v1/homes`
-
-- Descripción: crea o reemplaza el documento completo de un hogar.
-
-Body:
-
-```json
-{
-  "home_id": "home_id_001",
-  "data": {
-    "name": "Residencia Principal",
-    "members": {
-      "user_id_001": {"email": "juan.perez@example.com", "role": "admin"}
-    }
-  }
-}
-```
-
-`home_id` corresponde al argumento opcional `id` de `createHome`. Flutter lo
-omite cuando es nulo o vacío. Con ID, el servidor ejecuta `set(data)`
-sin merge: crear o reemplazar todo el documento. Sin ID, ejecuta `add(data)`
-y devolver el ID generado. Un campo `id` o `home_id` dentro de `data` es un dato
-del documento y no selecciona su ruta.
-
-`data` conserva todos los campos recibidos, incluidos mapas, campos adicionales
-y valores nulos; puede ser `{}`. Flutter omite `created_at` y `updated_at` porque
-el servidor genera ambas fechas actuales, tanto al crear como al reemplazar.
-La app incluye al creador en `members` con el rol `admin` y actualiza
-`user.homes` por separado. Si el ID ya existe, solo un administrador del hogar
-puede reemplazarlo. Un usuario sin ese rol recibe HTTP `403`.
-
-Response:
-
-```json
-{"op_status": 0, "brief": "Operation completed successfully", "resp": "home_id_001"}
-```
-
-Flutter retorna el ID recibido.
-
-### `PATCH /grandsafelife/api/v1/homes/{home_id}`
-
-- Descripción: actualiza parcialmente los campos editables de un hogar. Requiere rol `admin` en ese hogar. Si el hogar no existe o el usuario carece de ese rol, devuelve HTTP `403`.
-
-Body de ejemplo:
-
-```json
-{
-  "name": "Nuevo nombre de la residencia"
-}
-```
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully"
-}
-```
-
-El body conserva todos los campos recibidos por `updateHome`, incluidos `id`,
-campos adicionales, valores nulos y rutas con puntos como `members.user_id_001.role`.
-El hogar destino se determina por la ruta, no por un campo `id` dentro del body.
-Los campos omitidos se conservan. Un mapa `members` reemplaza ese campo completo;
-`{}` lo vacía y una ruta con puntos modifica solo el campo indicado.
-
-Flutter omite `updated_at`, que genera el servidor en cada actualización.
-Si se recibe `created_at` como `Timestamp`, se envía en milisegundos Unix para
-convertirlo al persistir; si se omite, se conserva. El servidor aplica
-`homes.doc(home_id).update(data)`.
-
-### `DELETE /grandsafelife/api/v1/homes/{home_id}`
-
-- Descripción: elimina el hogar indicado y su referencia en `users/{user_id}/homes` para todos sus miembros. El servidor elimina los documentos de las pulseras asociadas. Para los demás dispositivos, quita `home_id` y actualiza `updated_at`.
-- Body: no aplica.
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully"
-}
-```
-
-El repositorio elimina `homes[home_id]` del mapa de hogares de cada usuario listado
-en `members`, conservando sus otros hogares. Omite usuarios que ya no existen.
-Los cambios del hogar, sus miembros y sus dispositivos se confirman en un mismo
-lote de Firestore. La ruta exige rol
-`admin` y devuelve HTTP `403` si el hogar no existe o el usuario carece de ese
-rol. Las subcolecciones no se eliminan.
-
-### `DELETE /grandsafelife/api/v1/homes/{home_id}/members/{user_id}`
-
-Permite que un observador abandone el hogar o que un administrador del hogar
-lo expulse. La ruta elimina `members[user_id]` de `homes/{home_id}` y
-`homes[home_id]` de `users/{user_id}` en un mismo lote de Firestore. Los demás
-hogares y miembros se conservan.
-
-Se envía sin cuerpo. Devuelve HTTP `200` con `op_status: 0` al completar la
-operación, `401` si falla la autenticación y `403` si el hogar no existe, si
-el usuario no está autorizado o si el miembro objetivo es administrador.
-
-## 6 - Endpoints "Devices"
-
-### Conectividad del dispositivo
-
-`POST /grandsafelife/api/v1/wristband-state` informa únicamente si está puesta:
-`{"device_id": "pulsera-id", "state": "WORN"}` guarda `is_worn: true` en el
-documento del dispositivo; `NOT_WORN` guarda `is_worn: false`. No modifica
-`ble_connected`, `app_keep_alive` ni el cálculo de `is_active`.
-Solo acepta `WORN` y `NOT_WORN`; otros valores retornan HTTP 422.
-
-Ambos POST requieren `Authorization: Bearer <firebase_id_token>` y que el usuario
-sea propietario del dispositivo y administrador de su hogar.
-
-- `POST /grandsafelife/api/v1/wristband-app-keep-alive`
-  (`keep_alive_wristband_app`): body `{"device_id": "pulsera-id"}`. Guarda
-  `app_keep_alive` en `devices/<device_id>` como **Timestamp de Firestore**,
-  generado por el servidor. No recibe fecha del teléfono ni modifica BLE.
-- `POST /grandsafelife/api/v1/wristband-ble-status` (`set_ble_status`): body
-  `{"device_id": "pulsera-id", "connected": true}`. Guarda el booleano
-  `ble_connected`; acepta únicamente `true` o `false`. No renueva el keep alive.
-
-Ambos responden `{"op_status": 0, "brief": "Operation completed successfully"}`.
-
-El keep alive tiene una vigencia de **15 minutos**.
-En las consultas de dispositivos por ID, hogar o propietario, para `type: "pulsera"`,
-`is_active` se calcula como **keep alive con antigüedad menor a 15 minutos
-AND `ble_connected == true`**. Sin cualquiera de estos datos retorna `false`.
-El cálculo se hace en cada consulta, sin actualizar el `is_active` almacenado.
-Los hubs conservan su comportamiento anterior. En JSON `app_keep_alive` se expresa
-en milisegundos Unix, mientras que en Firestore permanece como Timestamp.
-
-### Validación del vínculo de la pulsera
-
-Se aplica al reportar keep-alive, conexión BLE, batería, estado de uso, pasos,
-ubicación, token de notificaciones, caídas y pánico. El servidor usa `owner_id`
-y `home_id` del dispositivo guardado en Firestore.
-
-| HTTP | OP STATUS | Cuándo se devuelve |
-| ---: | ---: | --- |
-| 401 | 5 | Falla la autenticación del usuario. |
-| 403 | 10 | El dispositivo no existe, el UID autenticado difiere de `owner_id` o el dispositivo no tiene un hogar válido. |
-| 403 | 4 | El titular carece del rol `admin` en su hogar. |
-
-Las fechas se expresan en milisegundos Unix. Flutter las convierte a `Timestamp`.
-Los tipos son `hub` y `pulsera`; para hubs sin batería se utiliza -1.
-
-### `GET /grandsafelife/api/v1/devices/{device_id}`
-
-- Descripción: recupera un dispositivo si el solicitante tiene acceso al hogar asociado.
-- Body: no aplica.
-
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "id": "dev_a81f23",
-    "created_at": 1786789934000,
-    "updated_at": 1788286907000,
-    "home_id": "home_7f3a92",
-    "owner_id": "user_admin_001",
-    "is_active": true,
-    "type": "pulsera",
-    "battery": 87,
-    "name": "Sensor Living",
-    "connection_by": "hub_001",
-    "coords": {
-      "lat": -34.6037,
-      "long": -58.3816
-    }
-  }
-}
-```
-
-Si el documento no existe, la respuesta exitosa contiene `"resp": null` y Flutter
-retorna `null`. Un documento existente vacío se representa como `{}` y Flutter
-agrega su `id`. Se conservan todos los campos; las fechas presentes se convierten
-a `Timestamp`, sin inventar fechas para documentos que no las tengan.
-
-### `POST /grandsafelife/api/v1/devices`
-
-- Descripción: crea un documento o reemplaza completamente el del ID indicado.
-- La app de la pulsera usa `createDevice` para el alta y la reasociación.
-
-Body de ejemplo:
-
-```json
-{
-  "device_id": "dev_a81f23",
-  "data": {
-    "id": "dev_a81f23",
-    "name": "Pulsera",
-    "type": "pulsera",
-    "home_id": "home_7f3a92",
-    "owner_id": "user_admin_001",
-    "connection_by": "",
-    "battery": 80,
-    "is_active": true,
-    "coords": {"lat": -34.6037, "long": -58.3816}
-  }
-}
-```
-
-`device_id` selecciona el documento. La app envía el ID de la pulsera. Si se
-omite el campo, el servidor genera un ID. Los campos dentro de `data`, incluido
-un eventual `id`, se guardan como datos del documento. `data` admite mapas,
-listas, campos adicionales y valores nulos.
-
-El usuario debe ser administrador del hogar indicado en `data.home_id`. Si el
-`device_id` ya existe, también debe administrar el hogar actual del dispositivo.
-Si no cumple esos requisitos, recibe HTTP `403`. Un alta con el mismo ID
-reemplaza el registro anterior y lo asocia al hogar indicado en la misma
-escritura. Para registrar varias pulseras
-en un mismo hogar, cada una debe tener un `device_id` distinto. La telemetría y
-la gestión del token requieren que `owner_id` coincida con el UID autenticado.
-
-El servidor genera `created_at` y `updated_at` al crear y al reemplazar.
-Flutter omite esas dos fechas del request.
-
-Response:
-
-```json
-{"op_status": 0, "brief": "Operation completed successfully", "resp": "dev_a81f23"}
-```
-
-### `PATCH /grandsafelife/api/v1/devices/{device_id}/name`
-
-Cambia solo `name`. Requiere rol `admin` en el hogar actual del dispositivo.
-Si el dispositivo no existe o falta el rol, devuelve HTTP `403` con `op_status: 4`.
-El nombre debe contener al menos un carácter distinto de un espacio.
-
-```json
-{"name": "Sensor Dormitorio"}
-```
-
-### `PATCH /grandsafelife/api/v1/devices/{device_id}/location`
-
-Guarda las coordenadas de la pulsera. La latitud admite valores de −90 a 90 y
-la longitud, de −180 a 180. Usa la [validación del vínculo](#validación-del-vínculo-de-la-pulsera).
-
-```json
-{"coords": {"lat": -34.6037, "long": -58.3816}}
-```
-
-Para borrar la ubicación, enviar `{"coords": null}`. El servidor guarda `lat` y
-`long` con valor `null`.
-
-Las dos rutas devuelven HTTP `200` con `op_status: 0` y actualizan `updated_at`.
-Un `PATCH` directo a `/devices/{device_id}` devuelve HTTP `405`.
-
-### `DELETE /grandsafelife/api/v1/devices/{device_id}`
-
-- Descripción: elimina el documento del dispositivo, como `doc(id).delete()`.
-- Function: `deleteDevice`.
-- Body: no aplica.
-
-Response:
+Los bodies se envían como JSON con `Content-Type: application/json`.
+Los campos de los ejemplos son obligatorios salvo que se indique lo contrario.
+En bodies con campos definidos se rechazan campos adicionales, excepto en los
+objetos internos de detección de caídas. Los mapas libres de usuarios, hogares
+y datos de dispositivos admiten cualquier valor JSON.
+
+Salvo indicación contraria, el éxito devuelve HTTP `200`. Las operaciones sin
+resultado usan este cuerpo, sin campo `resp`:
 
 ```json
 {"op_status": 0, "brief": "Operation completed successfully"}
 ```
 
-Requiere rol `admin` en el hogar registrado en el dispositivo. Si el dispositivo
-no existe o el usuario carece de ese rol, devuelve HTTP `403`. El borrado se
-limita al documento del dispositivo y conserva el hogar y las subcolecciones.
+Las consultas y operaciones con resultado agregan `resp`, que puede ser un
+objeto, un ID o `null`, según el endpoint. Los documentos de los ejemplos son
+ilustrativos: sus campos dependen de los datos guardados.
 
-### `POST` y `DELETE /grandsafelife/api/v1/devices/{device_id}/notifications_token`
+| OP STATUS | BRIEF |
+| ---: | --- |
+| 0 | `Operation completed successfully` |
+| 1 | `Fall detected` |
+| 2 | `Fall not detected` |
+| 3 | `Processing request failed` |
+| 4 | `Insufficient permissions` |
+| 5 | `Unauthorized access` |
+| 6 | `Fall detected without notification recipients` |
+| 7 | `User not registered` |
+| 8 | `Monitors Notified` |
+| 9 | `Panic alert without notification recipients` |
+| 10 | `Device link lost` |
 
-- `POST` registra o reemplaza el token con el cuerpo `{"token": "<token>"}`.
-- `DELETE` elimina el campo `notifications_token` y se envía sin cuerpo.
-- Ambas rutas usan la [validación del vínculo](#validación-del-vínculo-de-la-pulsera). Devuelven HTTP `200` al completar la operación.
+Errores comunes a todas las rutas:
+
+- HTTP `422`: falta `Authorization`, falta el body, JSON inválido o campos inválidos.
+  Devuelve `detail`, sin `op_status` ni `brief`. La validación ocurre antes de autenticar.
+
+  Ejemplo: petición sin el header obligatorio `Authorization`.
+
+  ```json
+  {
+    "detail": [
+      {"type": "missing", "loc": ["header", "Authorization"], "msg": "Field required", "input": null}
+    ]
+  }
+  ```
+
+- HTTP `401`: el header está presente, pero la autenticación falla.
+  Devuelve `{"op_status": 5, "brief": "Unauthorized access"}`.
+- HTTP `403`: permisos insuficientes, cuando el endpoint los comprueba.
+  Devuelve `{"op_status": 4, "brief": "Insufficient permissions"}` salvo el
+  error de vínculo descrito más abajo.
+- HTTP `404` para una ruta inexistente: `{"detail": "Not Found"}`.
+- HTTP `405` para un método no admitido: `{"detail": "Method Not Allowed"}`,
+  con header `Allow`, que indica los métodos permitidos. Por ejemplo, existe
+  `POST /grandsafelife/api/v1/users/{user_id}/notifications_token`, pero si se
+  intenta acceder con `PUT` a esa misma URL, devuelve `405`. `HEAD` no está habilitado.
+
+- HTTP `500`: error interno del servidor, por ejemplo al acceder a la base de
+  datos, enviar notificaciones o ejecutar el detector. No tiene un cuerpo JSON
+  común garantizado. Si el detector devuelve explícitamente un código de error,
+  la respuesta incluye `op_status: 3` y `resp.error_code`.
+
+### Vínculo de la pulsera
+
+Telemetría, pasos, ubicación por PATCH, token del dispositivo, caídas y pánico
+exigen que el UID autenticado coincida con `owner_id` y sea administrador del
+hogar guardado en `device.home_id`.
+
+- HTTP `403`, `{"op_status": 10, "brief": "Device link lost"}`: dispositivo
+  inexistente, propietario distinto, `home_id` ausente u hogar inexistente.
+- HTTP `403`, `op_status: 4`: el propietario no tiene rol `admin` en ese hogar.
+
+`deviceUID` se usa en los bodies de caídas y pánico; la telemetría y los pasos
+usan `device_id`. Ambos deben ser strings no vacíos ni compuestos solo por espacios.
+
+### Redirecciones
+
+Usar las rutas sin barra final. Si se agrega una barra a una ruta existente,
+se devuelve HTTP `307`, cuerpo vacío y header `Location`, conservando el query
+string. El cliente debe seguirlo con el mismo método, body y `Authorization`.
+
+## 3 - Users
+
+Las rutas de usuarios requieren autenticación. Solo las rutas de
+`secondary_notifications_config` comprueban además que el UID coincida con
+`user_id`; las demás no realizan esa comprobación en esta capa HTTP.
+
+### `GET /grandsafelife/api/v1/users/{user_id}`
+
+Consulta por UID. **Body:** no se envía.
+
+**Respuesta:** el usuario en `resp`, o `null` si no existe. Ejemplo:
+
+```json
+{
+  "op_status": 0,
+  "brief": "Operation completed successfully",
+  "resp": {
+    "id": "user_001",
+    "name": "Juan Pérez",
+    "email": "juan@example.com",
+    "homes": {"home_001": {"home_name": "Casa", "role": "admin"}},
+    "secondary_notifications_config": {"battery": true, "worn": true, "ble": true}
+  }
+}
+```
+
+### `GET /grandsafelife/api/v1/users/by-email?email={email}`
+
+Consulta por email. El query `email` es obligatorio y no puede ser vacío;
+no se valida su formato como dirección de correo. **Body:** no se envía.
+
+**Respuesta:** mismo formato que la consulta por UID, con el usuario en `resp`
+o `null` si no se encuentra.
+
+### `POST /grandsafelife/api/v1/users`
+
+Crea o reemplaza un usuario. **Body:**
+
+```json
+{"user_id": "user_001", "data": {"name": "Juan Pérez", "email": "juan@example.com", "homes": {}}}
+```
+
+`user_id` es opcional y admite `null`; si se omite se genera un ID. Si se
+proporciona como string, debe tener al menos un carácter. `data` es un objeto
+obligatorio y admite `{}` y campos adicionales. Un `id` dentro de `data` no
+selecciona el documento. El servidor impone las preferencias `battery`, `worn`
+y `ble` en `true`, incluso si `data` incluye otros valores para ese mapa.
+
+**Respuesta:**
+
+```json
+{"op_status": 0, "brief": "Operation completed successfully", "resp": {"user_id": "user_001"}}
+```
+
+### `PATCH /grandsafelife/api/v1/users/{user_id}`
+
+Actualiza el usuario de la ruta. **Body:** objeto libre de campos parciales;
+admite `{}`, valores `null`, mapas, listas y rutas con puntos.
+
+```json
+{"name": "Juan P. Pérez", "avatar": null, "homes.home_001.role": "observer"}
+```
+
+Los campos omitidos se conservan; enviar `homes` reemplaza el mapa completo.
+El UID destino puede ser distinto del autenticado.
+
+**Respuesta:** éxito común (`op_status: 0`, sin `resp`).
+
+### `POST /grandsafelife/api/v1/users/{user_id}/notifications_token`
+
+Guarda o reemplaza el único token FCM del usuario. **Body:**
+
+```json
+{"token": "token_fcm"}
+```
+
+`token` debe contener al menos un carácter que no sea espacio. No admite `null`.
+
+**Respuesta:** éxito común. Si el repositorio informa que el usuario no existe,
+HTTP `404` con `{"op_status": 7, "brief": "User not registered"}`.
+
+### `DELETE /grandsafelife/api/v1/users/{user_id}/notifications_token`
+
+Elimina el token del usuario. **Body:** no se envía; no se compara el token anterior.
+
+**Respuesta:** éxito común. Esta ruta no comprueba un resultado de inexistencia
+ni construye una respuesta `404` propia.
+
+### `GET /grandsafelife/api/v1/users/{user_id}/secondary_notifications_config`
+
+Consulta las preferencias del propio usuario autenticado. **Body:** no se envía.
+Los campos ausentes se consideran `true`, sin escribir esos valores al consultar.
+
+**Respuesta:**
+
+```json
+{"op_status": 0, "brief": "Operation completed successfully", "resp": {"battery": true, "worn": false, "ble": true}}
+```
+
+Otro UID: HTTP `403`, `op_status: 4`. Usuario inexistente: HTTP `404`,
+`op_status: 7`.
+
+### `POST /grandsafelife/api/v1/users/{user_id}/secondary_notifications_config`
+
+Guarda las preferencias del propio usuario. **Body:** los tres booleanos
+JSON son obligatorios; no admite strings, números, `null` ni campos adicionales.
+
+```json
+{"battery": true, "worn": false, "ble": true}
+```
+
+**Respuesta:** mismo formato que el GET, con los valores guardados en `resp`.
+Otro UID: HTTP `403`, `op_status: 4`. Usuario inexistente: HTTP `404`, `op_status: 7`.
+
+`false` excluye al usuario de los avisos de batería (`battery`), pulsera quitada
+(`worn`) o BLE desconectado (`ble`). Estas preferencias no afectan a caídas ni pánico.
+
+## 4 - Homes
+
+### `GET /grandsafelife/api/v1/homes/{home_id}`
+
+Consulta un hogar. Requiere que el usuario esté en `members`. **Body:** no se envía.
+
+**Respuesta:** el hogar en `resp`. Ejemplo:
+
+```json
+{
+  "op_status": 0,
+  "brief": "Operation completed successfully",
+  "resp": {"id": "home_001", "name": "Casa", "members": {"user_001": {"role": "admin"}}}
+}
+```
+
+Hogar inexistente o usuario ajeno: HTTP `403`, `op_status: 4`.
+
+### `POST /grandsafelife/api/v1/homes`
+
+Crea o reemplaza un hogar. **Body:**
+
+```json
+{"home_id": "home_001", "data": {"name": "Casa", "members": {"user_001": {"role": "admin"}}}}
+```
+
+`home_id` es opcional y admite `null`; si se omite se genera un ID. Un string
+no puede ser vacío. `data` es un objeto obligatorio, admite `{}` y campos libres.
+Si el ID ya existe, el solicitante debe ser administrador de ese hogar;
+en caso contrario devuelve HTTP `403`, `op_status: 4`. No se exige ese rol
+para crear un ID nuevo ni se agrega automáticamente al creador en esta capa.
+
+**Respuesta:**
+
+```json
+{"op_status": 0, "brief": "Operation completed successfully", "resp": "home_001"}
+```
+
+### `PATCH /grandsafelife/api/v1/homes/{home_id}`
+
+Actualiza un hogar. La app de monitores lo usa para enviar invitaciones,
+agregando al usuario al mapa `members` con rol `pending`.
+Requiere rol `admin`. **Body:** objeto libre de campos
+parciales; admite `{}`, valores `null` y rutas con puntos.
+
+```json
+{"name": "Nueva casa"}
+```
+
+**Respuesta:** éxito común. Hogar inexistente o sin rol `admin`: HTTP `403`,
+`op_status: 4`.
+
+### `DELETE /grandsafelife/api/v1/homes/{home_id}`
+
+Elimina el hogar. Requiere rol `admin`. **Body:** no se envía.
+
+**Respuesta:** éxito común. Hogar inexistente o sin rol `admin`: HTTP `403`,
+`op_status: 4`.
+
+### `POST /grandsafelife/api/v1/homes/{home_id}/invitation/accept`
+
+Acepta la invitación del usuario autenticado. **Body:** no se envía.
+Su entrada en `members` debe tener rol `pending` u `observer`; también admite
+repetir la aceptación si ya es observador.
+
+**Respuesta:** éxito común. Hogar inexistente, miembro ausente u otro rol:
+HTTP `403`, `op_status: 4`.
+
+### `DELETE /grandsafelife/api/v1/homes/{home_id}/members/{user_id}`
+
+Quita al miembro indicado. Puede hacerlo el propio usuario o un administrador
+del hogar. **Body:** no se envía.
+
+**Respuesta:** éxito común. Hogar inexistente, solicitante no autorizado o
+miembro objetivo con rol `admin`: HTTP `403`, `op_status: 4`.
+Si el miembro ya no figura en el hogar, la ruta igualmente solicita eliminar
+sus referencias y devuelve éxito.
+
+## 5 - Devices
+
+### `GET /grandsafelife/api/v1/devices/{device_id}`
+
+Consulta un dispositivo por ID. Requiere autenticación; esta ruta no comprueba
+pertenencia al hogar. **Body:** no se envía.
+
+**Respuesta:** documento en `resp` o `null` si no existe. Ejemplo:
+
+```json
+{
+  "op_status": 0,
+  "brief": "Operation completed successfully",
+  "resp": {"id": "band_001", "name": "Pulsera", "type": "pulsera", "owner_id": "user_001", "home_id": "home_001", "battery": 87, "is_active": true}
+}
+```
+
+### `POST /grandsafelife/api/v1/devices`
+
+Crea o reemplaza un dispositivo. **Body:**
+
+```json
+{
+  "device_id": "band_001",
+  "data": {"name": "Pulsera", "type": "pulsera", "owner_id": "user_001", "home_id": "home_001", "battery": 80}
+}
+```
+
+`device_id` es opcional y admite `null`; si se omite se genera un ID. Un string
+no puede ser vacío. `data` es obligatorio y admite campos libres. El solicitante
+debe administrar `data.home_id` y, si el dispositivo ya existe, también su hogar
+actual. Si no cumple, devuelve HTTP `403`, `op_status: 4`.
+
+Para `type: "pulsera"`, si se omite `battery` o es `null`, se conserva la batería
+previa; si no hay un valor previo se usa `100`.
+
+**Respuesta:**
+
+```json
+{"op_status": 0, "brief": "Operation completed successfully", "resp": "band_001"}
+```
+
+### `PATCH /grandsafelife/api/v1/devices/{device_id}/name`
+
+Cambia el nombre. Requiere rol `admin` en el hogar del dispositivo. **Body:**
+
+```json
+{"name": "Pulsera de Ana"}
+```
+
+El nombre debe contener al menos un carácter que no sea espacio.
+
+**Respuesta:** éxito común. Dispositivo inexistente o sin rol `admin`:
+HTTP `403`, `op_status: 4`.
+
+### `PATCH /grandsafelife/api/v1/devices/{device_id}/location`
+
+Guarda o borra la ubicación. Exige el vínculo de la pulsera. **Body:**
+
+```json
+{"coords": {"lat": -34.6037, "long": -58.3816}}
+```
+
+`coords` es obligatorio y admite `null`. Para borrar, enviar `{"coords": null}`;
+se guardan ambas coordenadas en `null`. Latitud: −90 a 90; longitud: −180 a 180.
+Ambos valores deben ser finitos. No admite campos adicionales en `coords`.
+
+**Respuesta:** éxito común; errores de vínculo según las convenciones generales.
+
+### `DELETE /grandsafelife/api/v1/devices/{device_id}`
+
+Elimina el dispositivo. Requiere rol `admin` en su hogar. **Body:** no se envía.
+
+**Respuesta:** éxito común. Dispositivo inexistente o sin rol `admin`:
+HTTP `403`, `op_status: 4`.
+
+### `POST /grandsafelife/api/v1/devices/{device_id}/notifications_token`
+
+Guarda o reemplaza el token FCM del dispositivo. Exige el vínculo de la pulsera.
+**Body:**
+
+```json
+{"token": "token_fcm"}
+```
+
+`token` debe contener al menos un carácter que no sea espacio y no admite `null`.
+
+**Respuesta:** éxito común; errores de vínculo según las convenciones generales.
+Si el repositorio informa que ya no existe el dispositivo al actualizar,
+HTTP `404` con `{"op_status": 3, "brief": "Processing request failed"}`.
+
+### `DELETE /grandsafelife/api/v1/devices/{device_id}/notifications_token`
+
+Elimina el token FCM del dispositivo. Exige el vínculo de la pulsera.
+**Body:** no se envía.
+
+**Respuesta:** éxito común; errores de vínculo según las convenciones generales.
+Si el repositorio informa que ya no existe el dispositivo al actualizar,
+HTTP `404`, `op_status: 3`.
 
 ### `GET /grandsafelife/api/v1/users/{owner_id}/devices`
 
-- Descripción: recupera todos los documentos cuyo `owner_id` coincide con el indicado, incluidos hubs.
-- Body: no aplica.
+Lista los dispositivos del propietario indicado. Requiere autenticación;
+no comprueba que `owner_id` coincida con el UID autenticado. **Body:** no se envía.
 
-Response:
+**Respuesta:** mapa de dispositivos por ID en `resp`, o `{}` si no hay resultados.
 
 ```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "dev_a81f23": {
-      "created_at": 1786789934000,
-      "updated_at": 1788286907000,
-      "home_id": "home_7f3a92",
-      "owner_id": "user_admin_001",
-      "is_active": true,
-      "type": "pulsera",
-      "battery": 87,
-      "name": "Sensor Living",
-      "connection_by": "hub_001",
-      "coords": {
-        "lat": -34.6037,
-        "long": -58.3816
-      }
-    }
-  }
-}
+{"op_status": 0, "brief": "Operation completed successfully", "resp": {"band_001": {"id": "band_001", "type": "pulsera", "battery": 87}}}
 ```
-
-El resultado es un objeto indexado por ID. Si no hay dispositivos accesibles,
-`resp` es `{}`.
 
 ### `GET /grandsafelife/api/v1/homes/{home_id}/devices`
 
-- Descripción: recupera los dispositivos monitoreados asociados a un hogar.
-- Body: no aplica.
+Lista los dispositivos del hogar, incluidos hubs. Requiere autenticación;
+esta ruta no comprueba pertenencia al hogar. **Body:** no se envía.
 
-Response:
-
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully",
-  "resp": {
-    "dev_a81f23": {
-      "created_at": 1786789934000,
-      "updated_at": 1788286907000,
-      "home_id": "home_7f3a92",
-      "owner_id": "user_admin_001",
-      "is_active": true,
-      "type": "pulsera",
-      "battery": 87,
-      "name": "Sensor Living",
-      "connection_by": "hub_001",
-      "coords": {
-        "lat": -34.6037,
-        "long": -58.3816
-      }
-    },
-    "dev_b42c91": {
-      "created_at": 1785247863000,
-      "updated_at": 1788285492000,
-      "home_id": "home_7f3a92",
-      "owner_id": "user_admin_001",
-      "is_active": true,
-      "type": "hub",
-      "battery": -1,
-      "name": "Hub Entrada",
-      "connection_by": "hub_001",
-      "coords": {
-        "lat": -34.6032,
-        "long": -58.3809
-      }
-    },
-    "dev_c73e15": {
-      "created_at": 1785663927000,
-      "updated_at": 1788285931000,
-      "home_id": "home_7f3a92",
-      "owner_id": "user_admin_001",
-      "is_active": false,
-      "type": "pulsera",
-      "battery": 31,
-      "name": "Sensor Dormitorio",
-      "connection_by": "",
-      "coords": {
-        "lat": -34.6041,
-        "long": -58.3824
-      }
-    }
-  }
-}
-```
-
-Los hubs se incluyen, como en la consulta original de Firestore. Si el hogar no tiene dispositivos,
-`resp` es `{}`.
+**Respuesta:** mismo formato que la consulta por propietario: mapa por ID en
+`resp`, o `{}` sin resultados.
 
 ### `GET /grandsafelife/api/v1/devices/{device_id}/location`
 
-- Descripción: recupera la última ubicación GPS reportada por el dispositivo. Está disponible para los miembros de su hogar, incluidos los observadores. Devuelve HTTP `403` si el dispositivo no tiene un hogar válido o el usuario no pertenece a él.
-- Body: no aplica.
+Consulta la ubicación. Requiere pertenecer al hogar del dispositivo.
+**Body:** no se envía.
 
-Response:
+**Respuesta:**
+
+```json
+{"op_status": 0, "brief": "Operation completed successfully", "resp": {"lat": -34.6037, "long": -58.3816}}
+```
+
+`resp` puede ser `null` si no hay ubicación o contener ambas coordenadas en `null`
+si se borraron. Dispositivo u hogar inexistente, sin hogar asignado o usuario
+ajeno: HTTP `403`, `op_status: 4`.
+
+### Telemetría de la pulsera
+
+Los cuatro POST siguientes exigen el vínculo de la pulsera y no admiten campos
+adicionales. `device_id` es un string obligatorio que no puede estar vacío ni
+contener solo espacios. Todos devuelven éxito común; los errores de vínculo
+se describen en las convenciones generales.
+
+BLE desconectado, batería baja y pulsera quitada avisan a los miembros del hogar
+con token y la preferencia correspondiente habilitada. Se omiten tokens vacíos
+y duplicados. Sin destinatarios, el reporte igualmente devuelve éxito.
+
+### `POST /grandsafelife/api/v1/wristband-app-keep-alive`
+
+Registra actividad de la app con hora del servidor. **Body:**
+
+```json
+{"device_id": "band_001"}
+```
+
+Guarda `app_keep_alive`; no recibe una fecha del teléfono ni cambia BLE.
+
+**Respuesta:** éxito común.
+
+### `POST /grandsafelife/api/v1/wristband-ble-status`
+
+Informa la conexión Bluetooth. **Body:**
+
+```json
+{"device_id": "band_001", "connected": false}
+```
+
+`connected` es un booleano JSON estricto. Guarda `ble_connected`; no renueva
+el keep alive. Cada reporte con `false` puede enviar un aviso de desconexión;
+esta ruta no suprime reportes repetidos.
+
+**Respuesta:** éxito común.
+
+### `POST /grandsafelife/api/v1/wristband-battery`
+
+Informa el nivel de batería. **Body:**
+
+```json
+{"device_id": "band_001", "level": 30}
+```
+
+`level` es un entero JSON estricto entre `0` y `100`; no admite strings,
+booleanos ni decimales. Guarda el nivel y avisa una vez por umbral:
+
+| Aviso al alcanzar o bajar de | Se reactiva solo al superar |
+| --- | --- |
+| 30% | 32% |
+| 20% | 22% |
+| 10% | 12% |
+
+Sin estado previo, todos los umbrales están habilitados. Si un reporte alcanza
+varios, envía solo el más crítico y consume todos los alcanzados. El estado
+persiste por dispositivo. Sin destinatarios o si falla el envío posterior,
+el umbral queda consumido y no hay reintento automático.
+
+**Respuesta:** éxito común, sin incluir el nivel ni el umbral en `resp`.
+
+### `POST /grandsafelife/api/v1/wristband-state`
+
+Informa si la pulsera está puesta. **Body:**
+
+```json
+{"device_id": "band_001", "state": "NOT_WORN"}
+```
+
+`state` admite solo `WORN` y `NOT_WORN`; guarda `is_worn` en `true` o `false`.
+No cambia BLE ni keep alive. Cada reporte `NOT_WORN` puede enviar un aviso;
+esta ruta no suprime reportes repetidos.
+
+**Respuesta:** éxito común.
+
+## 6 - Devices Stats
+
+### `GET /grandsafelife/api/v1/devices/{device_id}/stats`
+
+Consulta las métricas. Requiere pertenecer al hogar del dispositivo.
+**Body:** no se envía.
+
+**Respuesta:** resumen calculado, sin campo `id`. Ejemplo:
 
 ```json
 {
   "op_status": 0,
   "brief": "Operation completed successfully",
   "resp": {
-    "lat": -34.6037,
-    "long": -58.3816
+    "today_steps": 123,
+    "weekly_steps": {"monday": 100, "tuesday": 123},
+    "falls_current_month": 1,
+    "falls_previous_month": 2,
+    "sedentarism_level": "Moderate",
+    "panic_current_month": 3,
+    "panic_previous_month": 4,
+    "updated_at": "2026-12-08T12:00:00Z"
   }
 }
 ```
 
-La respuesta de ubicación usa `lat` y `long` numéricos. El datasource convierte
-`long` a `lng` para el mapa de Flutter, conservando los valores recibidos.
+Los períodos se calculan en UTC. `weekly_steps` incluye las entradas disponibles
+de la semana calendario actual; los días sin entrada pueden omitirse.
+`today_steps` es cero si no hay carga de pasos de hoy. Los contadores mensuales
+se ajustan al mes actual y al anterior según la última carga de cada métrica.
+`updated_at` es la fecha más reciente de pasos, caídas o pánico, en ISO 8601 UTC,
+o `null` si no hay datos.
 
-## 7 - Endpoints "Devices Stats"
+El sedentarismo usa el promedio de las entradas almacenadas de la cola de pasos,
+que puede incluir días de la semana anterior. Valores: `Very sedentary`,
+`Sedentary`, `Moderate`, `Active`, `Very active` y `No data`.
 
-### `GET /grandsafelife/api/v1/devices/<device_id>/stats`
-
-Requiere `Authorization: Bearer <ID token>`. El usuario debe pertenecer al hogar
-asignado al dispositivo; puede ser su administrador o un monitor del hogar.
-Token inválido: HTTP 401, `API_OP_UNAUTHORIZED`. Dispositivo inexistente, sin hogar
-o usuario ajeno al hogar: HTTP 403, `API_OP_FORBIDDEN`.
-
-El repositorio lee el campo `stats` del documento `devices/<device_id>`. Las verificaciones de acceso también leen el
-dispositivo y su hogar. No consulta los documentos diarios ni los agregados antiguos.
-
-Los contadores y cada valor de `weekly_steps` son enteros no negativos. Las claves
-de los días se guardan en inglés; el monitor los muestra de lunes a domingo.
+Sin métricas, no devuelve `{}` sino:
 
 ```json
 {
-  "today_steps": 123,
-  "weekly_steps": {
-    "monday": 100,
-    "tuesday": 200,
-    "wednesday": 150,
-    "thursday": 300,
-    "friday": 123,
-    "saturday": 0,
-    "sunday": 0
-  },
-  "falls_current_month": 1,
-  "falls_previous_month": 2,
-  "sedentarism_level": "Moderate",
-  "panic_current_month": 3,
-  "panic_previous_month": 4,
-  "updated_at": "2026-11-13T00:56:36Z"
+  "op_status": 0,
+  "brief": "Operation completed successfully",
+  "resp": {
+    "today_steps": 0,
+    "weekly_steps": {},
+    "falls_current_month": 0,
+    "falls_previous_month": 0,
+    "sedentarism_level": "No data",
+    "panic_current_month": 0,
+    "panic_previous_month": 0,
+    "updated_at": null
+  }
 }
 ```
 
-`today_steps` corresponde a hoy; `weekly_steps` a la semana calendario actual.
-Los días futuros permanecen en cero. Los campos `current_month` corresponden al
-mes calendario actual hasta hoy; `previous_month` al mes calendario anterior completo.
+Dispositivo u hogar inexistente, sin hogar asignado o usuario ajeno:
+HTTP `403`, `op_status: 4`.
 
-Valores de `sedentarism_level`: `Very active`, `Active`, `Moderate`, `Sedentary`,
-`Very sedentary`. No se deriva de porcentajes fijos en la app.
+### `POST /grandsafelife/api/v1/wristband-add-daily-steps`
 
-#### Respuesta
+Suma pasos al total del día UTC. Exige el vínculo de la pulsera. **Body:**
 
-`{"op_status": 0, "brief": "Operation completed successfully", "resp": {...}}`
-`resp` contiene el documento más su `id` (`summary`).
+```json
+{"device_id": "band_001", "steps": 25}
+```
 
-`updated_at` indica la última actualización del resumen. Se almacena como Timestamp
-y se devuelve como ISO 8601 UTC. Permite identificar el período de los datos;
-para distinguir meses se comparan año y mes usando la misma zona horaria.
-Un documento inexistente devuelve `resp: {}`.
+`steps` es un entero JSON estricto mayor o igual a cero. Es un incremento,
+no el total acumulado: repetir el mismo request suma nuevamente los pasos.
+No admite campos adicionales ni una fecha elegida por el cliente.
 
-## 8 - Endpoints "Alarms"
+**Respuesta:** éxito común; errores de vínculo según las convenciones generales.
 
-Tanto el `GET` como el `PUT` están disponibles para los miembros del hogar del
-dispositivo, incluidos los observadores. Si el dispositivo no tiene un hogar
-válido o el usuario no pertenece a él, devuelven HTTP `403`. El `PUT` envía los
-avisos de altas, cambios y bajas al token FCM registrado en ese dispositivo.
+## 7 - Alarms
 
-Las alarmas se representan como un objeto cuyas claves son sus IDs.
-`created_at` y `updated_at` son enteros en milisegundos Unix.
+Las dos rutas requieren pertenecer al hogar del dispositivo, incluidos los
+observadores. Dispositivo u hogar inexistente, sin hogar asignado o usuario
+ajeno: HTTP `403`, `op_status: 4`.
 
 ### `GET /grandsafelife/api/v1/devices/{device_id}/alarms`
 
-- Descripción: recupera todas las alarmas configuradas para un dispositivo.
-- Body: no aplica.
+Consulta las alarmas. **Body:** no se envía.
 
-Response:
+**Respuesta:** mapa de alarmas por ID en `resp`, o `{}` si no hay alarmas.
 
 ```json
 {
   "op_status": 0,
   "brief": "Operation completed successfully",
   "resp": {
-    "alarm_abc_123": {
-      "name": "Ibuprofeno 400mg",
-      "time_in_minutes": 480,
-      "days": 127,
-      "is_active": true,
-      "state": "taken",
-      "created_at": 1786789934000,
-      "updated_at": 1788286907000
-    },
-    "alarm_def_456": {
-      "name": "Losartán 50mg",
-      "time_in_minutes": 1200,
-      "days": 127,
-      "is_active": true,
-      "state": "pending",
-      "created_at": 1786352400000,
-      "updated_at": 1788220800000
-    }
+    "alarm_001": {"name": "Medicación", "time_in_minutes": 480, "days": 127, "is_active": true, "state": "pending"}
   }
 }
 ```
-
-`time_in_minutes` representa minutos desde la medianoche. `days` es una máscara
-de bits para los días de la semana. `state` puede ser `none`, `pending`, `taken`
-o `missed`. Si el dispositivo no tiene alarmas, `resp` es `{}`.
 
 ### `PUT /grandsafelife/api/v1/devices/{device_id}/alarms`
 
-- Descripción: reemplaza el mapa completo de alarmas del dispositivo.
-
-Body:
+Reemplaza todas las alarmas. **Body:** mapa por ID de alarma; `{}` elimina todas.
 
 ```json
 {
-  "alarm_abc_123": {
-    "name": "Ibuprofeno 400mg",
-    "time_in_minutes": 480,
-    "days": 127,
-    "is_active": true,
-    "state": "taken",
-    "created_at": 1786789934000,
-    "updated_at": 1788286907000
-  },
-  "alarm_def_456": {
-    "name": "Losartán 50mg",
-    "time_in_minutes": 1200,
-    "days": 127,
-    "is_active": true,
-    "state": "pending",
-    "created_at": 1786352400000,
-    "updated_at": 1788220800000
-  }
+  "alarm_001": {"name": "Medicación", "time_in_minutes": 480, "days": 127, "is_active": true, "state": "pending", "created_at": 1786789934000, "updated_at": null}
 }
 ```
 
-Response:
+Por alarma, se requieren `name` (string no vacío), `time_in_minutes` (entero
+entre 0 y 1439), `days` (entero) e `is_active` (booleano). `state`, `created_at`
+y `updated_at` son opcionales; las fechas admiten enteros en milisegundos Unix
+o `null`. Los campos omitidos opcionales no se agregan al body enviado al
+repositorio. No se admiten campos adicionales en una alarma.
 
-```json
-{
-  "op_status": 0,
-  "brief": "Operation completed successfully"
-}
-```
+`days` representa una máscara de días, pero esta capa no limita su rango.
+`state` admite cualquier string; `none`, `pending`, `taken` y `missed` son
+valores de uso de la app, no un enum validado por el servidor.
 
-Las claves omitidas se consideran eliminadas y un body `{}` elimina todas las
-alarmas. `state`, `created_at` y `updated_at` son opcionales y se conservan
-cuando se envían; las fechas también admiten `null`. El horario debe estar
-entre `0` y `1439` minutos.
+Las alarmas omitidas se eliminan. Se avisa al token del dispositivo por altas,
+bajas o cambios de `name`, `time_in_minutes`, `days` o `is_active`; cambiar solo
+`state` o fechas no genera aviso. Sin token, o si el envío falla con un error
+Firebase/valor controlado, se conserva la actualización.
 
-## 9 - Endpoints "Fall detection"
+**Respuesta:** éxito común.
+
+## 8 - Fall detection
 
 ### `POST /grandsafelife/api/v1/fall-detection`
 
-Procesa un evento con el modelo de detección de caídas y, si detecta una caída,
-notifica a los miembros del hogar con token registrado. Requiere
-`Content-Type: application/json` y un Bearer válido del usuario que sea dueño
-de la pulsera y administrador de su hogar registrado.
-
-Body (arrays abreviados; enviar todas las muestras en un único request):
+Clasifica un evento. Exige el vínculo de la pulsera. **Body** (muestras abreviadas):
 
 ```json
 {
-  "deviceUID": "pulsera01",
+  "deviceUID": "band_001",
   "coords": {"lat": -34.6037, "long": -58.3816},
-  "header": {
-    "fs_acel": 50,
-    "fs_press": 16,
-    "din_range_acel": 8
-  },
+  "header": {"fs_acel": 50, "fs_press": 16, "din_range_acel": 8},
   "timeseries": {
-    "accelerometer": {
-      "data_acel_x": [815, 954],
-      "data_acel_y": [-2457, 23],
-      "data_acel_z": [3444, 4031]
-    },
-    "altitud": {
-      "temp": 27.35,
-      "press": [1009.5696, 1009.5696]
-    }
+    "accelerometer": {"data_acel_x": [815, 954], "data_acel_y": [-2457, 23], "data_acel_z": [3444, 4031]},
+    "altitud": {"temp": 27.35, "press": [1009.5696, 1009.5696]}
   }
 }
 ```
 
-- `deviceUID`: ID del dispositivo registrado. El servidor usa su hogar para validar el rol y elegir destinatarios. Para el aviso usa el nombre guardado o, si está vacío, el ID.
-- `coords`: ubicación del evento, enviada por la app como `lat` y `long` numéricos.
-- `header`: frecuencias de muestreo y rango dinámico del acelerómetro.
-- `timeseries`: tres ejes de aceleración de igual longitud, temperatura escalar y muestras de presión.
+`deviceUID` no puede estar vacío ni contener solo espacios. `coords` exige
+latitud entre −90 y 90 y longitud entre −180 y 180, ambas finitas.
+`header` exige los tres números mostrados. Cada eje del acelerómetro y `press`
+es una lista; `temp` admite un número o una lista. Los objetos internos
+`header`, `timeseries`, `accelerometer` y `altitud` admiten campos adicionales.
 
-Compatibilidad con versiones anteriores. Si la app envía `home_id` o `name`, el servidor ignora esos campos.
+La capa HTTP no valida el contenido de cada lista, sus longitudes ni que las
+frecuencias sean positivas: esas comprobaciones dependen del detector.
+Los arrays del ejemplo solo ilustran el formato, no un evento válido para inferencia.
+En el nivel principal se ignoran `home_id` y `name` por compatibilidad;
+cualquier otro campo adicional se rechaza.
 
-Respuesta HTTP 200:
+Registra la clasificación y, si hay caída, suma la métrica mensual y avisa a
+los miembros del hogar con token. El hogar y el nombre salen del dispositivo.
+
+**Respuestas HTTP 200:** todas incluyen `resp.user_ids` con los IDs de todos
+los miembros del hogar, no solo quienes recibieron la notificación.
 
 ```json
-{
-  "op_status": 1,
-  "brief": "Fall detected",
-  "resp": {"user_ids": ["user_001"]}
-}
+{"op_status": 1, "brief": "Fall detected", "resp": {"user_ids": ["user_001"]}}
 ```
 
-Resultados: 
-- `1` caída
-- `2` no caída
-- `6` caída sin destinatarios de notificación.
+```json
+{"op_status": 2, "brief": "Fall not detected", "resp": {"user_ids": ["user_001"]}}
+```
 
-Errores HTTP:
-- `422` por formato inválido
-- `401` por autenticación
-- `403` con `op_status: 10` si se perdió el vínculo o `op_status: 4` si el titular carece del rol `admin`.
-- `500` con `op_status: 3` y `resp.error_code` si falla el detector.
+```json
+{"op_status": 6, "brief": "Fall detected without notification recipients", "resp": {"user_ids": ["user_001"]}}
+```
 
-## 10 - Endpoints "Panic Button"
+Si el detector devuelve un código de error, responde HTTP `500`:
+
+```json
+{"op_status": 3, "brief": "Processing request failed", "resp": {"error_code": "PROCESSING_ERROR"}}
+```
+
+Errores de formato: `422`; autenticación: `401`; vínculo: `403` según las
+convenciones generales. Una excepción no controlada del detector no garantiza
+el formato anterior de `resp.error_code`.
+
+## 9 - Panic Button
 
 ### `POST /grandsafelife/api/v1/panic`
 
-Notifica a los miembros del hogar con token registrado que la persona
-monitoreada necesita ayuda. Requiere `Content-Type: application/json` y un
-Bearer válido del usuario que sea dueño de la pulsera y administrador de su
-hogar registrado.
-
-Body:
+Suma un evento de pánico y avisa a los miembros del hogar con token.
+Exige el vínculo de la pulsera. **Body:**
 
 ```json
-{
-  "deviceUID": "pulsera01",
-  "coords": {"lat": -34.6037, "long": -58.3816}
-}
+{"deviceUID": "band_001", "coords": {"lat": -34.6037, "long": -58.3816}}
 ```
 
-- `deviceUID`: ID del dispositivo registrado. El servidor usa su hogar para validar el rol y elegir destinatarios. Para el aviso usa el nombre guardado o, si está vacío, el ID.
-- `coords`: ubicación del evento, enviada por la app como `lat` y `long` numéricos.
+`deviceUID` no puede estar vacío ni contener solo espacios. Coordenadas finitas:
+latitud entre −90 y 90 y longitud entre −180 y 180. Se ignoran `home_id` y `name`
+por compatibilidad; otros campos adicionales se rechazan. El hogar y el nombre
+se obtienen del dispositivo guardado.
 
-Compatibilidad con versiones anteriores. Si la app envía `home_id` o `name`, el servidor ignora esos campos.
-
-Respuesta HTTP 200:
+**Respuestas HTTP 200:** `resp.user_ids` contiene todos los miembros del hogar,
+no solo quienes recibieron el aviso. La métrica se incrementa incluso sin tokens.
 
 ```json
-{
-  "op_status": 8,
-  "brief": "Monitors Notified",
-  "resp": {"user_ids": ["user_001"]}
-}
+{"op_status": 8, "brief": "Monitors Notified", "resp": {"user_ids": ["user_001"]}}
 ```
 
-Resultados:
-- `8` aviso enviado.
-- `9` alerta de pánico sin destinatarios de notificación.
+```json
+{"op_status": 9, "brief": "Panic alert without notification recipients", "resp": {"user_ids": ["user_001"]}}
+```
 
-Errores HTTP:
-- `422` por formato inválido
-- `401` por autenticación
-- `403` con `op_status: 10` si se perdió el vínculo o `op_status: 4` si el titular carece del rol `admin`.
+Errores de formato: `422`; autenticación: `401`; vínculo: `403` según las
+convenciones generales.
