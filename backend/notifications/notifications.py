@@ -75,7 +75,7 @@ class Notifications:
         self._send_secondary_notification(
             tokens, home_id, device_uid, name,
             event_type="low_battery", title=f"Batería {name} baja",
-            body=f"La batería de {name} está al 20% o menos. Recargá la pulsera.",
+            body=f"La batería de {name} está al 30% o menos. Recargá la pulsera.",
         )
 
     def send_ble_disconnected_notification(self, tokens, home_id, device_uid, name):

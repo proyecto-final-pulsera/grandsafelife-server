@@ -55,6 +55,19 @@ class HomesRepository:
         except Exception as error:
             raise RuntimeError(f'Error updating home: {error}') from error
 
+    def accept_invitation(self, home_id, user_id):
+        home_ref = self.db.collection('homes').document(home_id)
+        user_ref = self.db.collection('users').document(user_id)
+        batch = self.db.batch()
+        batch.update(home_ref, {
+            FieldPath('members', user_id, 'role').to_api_repr(): 'observer',
+            'updated_at': firestore.SERVER_TIMESTAMP,
+        })
+        batch.update(user_ref, {
+            FieldPath('homes', home_id, 'role').to_api_repr(): 'observer',
+        })
+        batch.commit()
+
     def remove_member(self, home_id, user_id):
         home_ref = self.db.collection('homes').document(home_id)
         user_ref = self.db.collection('users').document(user_id)

@@ -45,7 +45,7 @@ class LowBatteryTests(unittest.TestCase):
                                 headers={'Authorization': 'Bearer test'})
 
     def test_low_levels_notify_home_members_and_save_battery(self):
-        for level in (20, 19, 0):
+        for level in (30, 29, 0):
             with self.subTest(level=level):
                 self.notifier.reset_mock()
                 response = self.post(level)
@@ -57,8 +57,8 @@ class LowBatteryTests(unittest.TestCase):
                 self.homes.get_home_by_id.assert_called_with('home')
 
     def test_above_threshold_only_saves_battery(self):
-        self.assertEqual(self.post(21).status_code, 200)
-        self.devices.update_device.assert_called_once_with('band', {'battery': 21})
+        self.assertEqual(self.post(31).status_code, 200)
+        self.devices.update_device.assert_called_once_with('band', {'battery': 31})
         self.users.get_user_by_id.assert_not_called()
         self.notifier.send_low_battery_notification.assert_not_called()
 

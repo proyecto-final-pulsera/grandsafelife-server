@@ -45,7 +45,7 @@ Con la app abierta, recibir mediante `FirebaseMessaging.onMessage.listen(...)` y
 ## Batería baja desde el servidor
 
 `POST /grandsafelife/api/v1/wristband-battery` guarda el nivel recibido y, si es
-menor o igual a 20, envía un push a los tokens de los miembros del hogar de la
+menor o igual a 30, envía un push a los tokens de los miembros del hogar de la
 pulsera, siguiendo los destinatarios de pánico. Se omiten tokens vacíos y duplicados.
 El hogar y el nombre se obtienen del dispositivo guardado en el servidor.
 El helper común de destinatarios lee `secondary_notifications_config` de cada
@@ -57,7 +57,7 @@ y los tokens se deduplican después de aplicar las preferencias.
 El mensaje incluye `notification` con título `Batería {name} baja`, prioridad
 Android `normal` y estos campos en `data`: `type: low_battery`, `home_id`,
 `deviceUID` y `name`. No requiere coordenadas ni usa el aviso de emergencia.
-Se evalúa cada reporte: varios reportes con nivel de 20 o menos generan varios
+Se evalúa cada reporte: varios reportes con nivel de 30 o menos generan varios
 avisos. Sin destinatarios se conserva el nivel y se responde OK.
 
 ## BLE desconectado y pulsera quitada

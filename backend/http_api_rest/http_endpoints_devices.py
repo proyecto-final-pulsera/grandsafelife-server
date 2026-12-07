@@ -174,7 +174,7 @@ class DevicesEndpoints:
             return error
         if operation == "battery":
             self.repository.update_device(body.device_id, {"battery": body.level})
-            if body.level <= 20:
+            if body.level <= 30:
                 self._process_secondary_notification(body.device_id, operation)
         elif operation == "app_keep_alive":
             self.repository.update_device(body.device_id, {
@@ -245,12 +245,18 @@ class DevicesEndpoints:
             if not self._is_home_admin(body.data.get("home_id"), current_uid):
                 return build_api_response(API_OP_FORBIDDEN), 403
 
+            existing = None
             if body.device_id is not None:
                 existing = self.repository.get_device_by_id(body.device_id)
                 if existing is not None and not self._is_home_admin(existing.get("home_id"), current_uid):
                     return build_api_response(API_OP_FORBIDDEN), 403
 
-            device_id = self.repository.create_device(body.data, body.device_id)
+            data = body.data
+            if data.get("type") == "pulsera" and data.get("battery") is None:
+                previous_battery = (existing or {}).get("battery")
+                data = {**data, "battery": 100 if previous_battery is None else previous_battery}
+
+            device_id = self.repository.create_device(data, body.device_id)
             return build_api_response(API_OP_OK, device_id)
 
         #--------------------------
